@@ -1,0 +1,71 @@
+import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { PLANT_LOCATIONS, type PlantCode } from '@/app/config/app.config';
+import { Badge } from '@/components/ui/Badge';
+import { useUiStore, type CurrencyCode } from '@/store/ui.store';
+
+export function Topbar() {
+  const {
+    sidebarCollapsed,
+    toggleSidebar,
+    setMobileSidebarOpen,
+    activePlant,
+    setActivePlant,
+    currency,
+    setCurrency,
+  } = useUiStore();
+
+  return (
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#E5E2DA] bg-white px-4 lg:px-6">
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setMobileSidebarOpen(true)}
+          className="rounded-md p-1.5 text-[#1E1F22] hover:bg-[#F5F4F0] lg:hidden"
+          aria-label="Open menu"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          className="hidden rounded-md p-1.5 text-[#5C5F66] hover:bg-[#F5F4F0] hover:text-[#1E1F22] lg:inline-flex"
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen className="h-4 w-4" />
+          ) : (
+            <PanelLeftClose className="h-4 w-4" />
+          )}
+        </button>
+
+        <Badge tone="gold">v1 Foundation</Badge>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <select
+          aria-label="Active Plant Location"
+          value={activePlant}
+          onChange={(e) => setActivePlant(e.target.value as PlantCode)}
+          className="h-8 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2.5 text-xs font-medium text-[#1E1F22] focus:outline-none focus:ring-2 focus:ring-[#F5B800]"
+        >
+          {PLANT_LOCATIONS.map((plant) => (
+            <option key={plant.code} value={plant.code}>
+              {plant.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Currency"
+          value={currency}
+          onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+          className="h-8 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2 text-xs font-semibold text-[#1E1F22] focus:outline-none focus:ring-2 focus:ring-[#F5B800]"
+        >
+          <option value="INR">INR (₹)</option>
+          <option value="USD">USD ($)</option>
+        </select>
+      </div>
+    </header>
+  );
+}
