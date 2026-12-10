@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard } from 'lucide-react';
+import { LayoutDashboard, ShieldCheck } from 'lucide-react';
 import { ROUTES } from '@/app/router/routes';
 
 export type NavGroup =
@@ -22,7 +22,7 @@ export interface ModuleNavItem {
 
 /**
  * Centralized module navigation registry.
- * Future ERP modules register their route entry here without modifying Sidebar or Router logic.
+ * UI visibility checks via `permission` are UX hints only; backend APIs enforce RBAC authoritatively.
  */
 export const MODULE_NAVIGATION: readonly ModuleNavItem[] = [
   {
@@ -31,5 +31,12 @@ export const MODULE_NAVIGATION: readonly ModuleNavItem[] = [
     path: ROUTES.DASHBOARD,
     group: 'Commercial',
     icon: LayoutDashboard,
+  },
+  {
+    id: 'sessions',
+    label: 'Active Sessions',
+    path: ROUTES.SESSIONS,
+    group: 'Enablement',
+    icon: ShieldCheck,
   },
 ];

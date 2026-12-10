@@ -1,37 +1,80 @@
 import type { RequestHandler } from 'express';
-import type { UserRole } from '../types/api.types.js';
+import {
+  accessAuthenticator,
+  type AccessAuthenticator,
+} from '../modules/auth/accessAuthenticator.js';
+import {
+  securityEventRepository,
+  type SecurityEventRepositoryContract,
+} from '../modules/auth/repositories/securityEvent.repository.js';
+import { sanitizeDatabaseError } from '../database/pool.js';
 import { ApiError } from '../utils/ApiError.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { logger } from '../utils/logger.js';
 
-/**
- * Extension point for JWT authentication.
- * Replace token verification logic when the Auth module is implemented.
- */
-export const requireAuth: RequestHandler = (req, _res, next) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer ')) {
-    next(ApiError.unauthorized('Missing or invalid Authorization header'));
-    return;
-  }
-
-  // Future: verify JWT and attach decoded user to req.user
-  next(ApiError.unauthorized('Authentication module not yet enabled'));
-};
-
-/**
- * Extension point for Role-Based Access Control (RBAC).
- */
-export function requireRole(...allowedRoles: UserRole[]): RequestHandler {
-  return (req, _res, next) => {
-    if (!req.user) {
-      next(ApiError.unauthorized());
-      return;
-    }
-
-    if (!allowedRoles.includes(req.user.role)) {
-      next(ApiError.forbidden(`Requires one of: ${allowedRoles.join(', ')}`));
-      return;
-    }
-
-    next();
-  };
+export interface RequireAuthDependencies {
+  authenticator?: Pick<AccessAuthenticator, 'authenticateAccessToken'>;
+  securityEventRepo?: Pick<SecurityEventRepositoryContract, 'record'>;
 }
+
+export function extractBearerToken(authorizationHeader: string | undefined): string | null {
+  if (typeof authorizationHeader !== 'string') {
+    return null;
+  }
+  const match = /^Bearer\s+(\S+)$/i.exec(authorizationHeader.trim());
+  return match?.[1] ?? null;
+}
+
+export function createRequireAuth(deps: RequireAuthDependencies = {}): RequestHandler {
+  const authenticator = deps.authenticator ?? accessAuthenticator;
+  const securityEventRepo = deps.securityEventRepo ?? securityEventRepository;
+
+  return asyncHandler(async (req, _res, next) => {
+    const token = extractBearerToken(req.headers.authorization);
+    const userAgent =
+      typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null;
+
+    if (!token) {
+      try {
+        await securityEventRepo.record({
+          userId: null,
+          sessionId: null,
+          eventType: 'ACCESS_DENIED',
+          ipAddress: req.ip ?? null,
+          userAgent,
+          metadata: {
+            category: 'session',
+            reason: 'missing_bearer_token',
+            path: req.originalUrl,
+          },
+        });
+      } catch (err) {
+        logger.warn(
+          { errMessage: sanitizeDatabaseError(err) },
+          'Failed logging missing bearer token event',
+        );
+      }
+      throw ApiError.unauthorized('Authentication required');
+    }
+
+    const result = await authenticator.authenticateAccessToken(token, {
+      transport: 'http',
+      ipAddress: req.ip ?? null,
+      userAgent,
+      path: req.originalUrl,
+    });
+
+    req.user = result.user;
+    req.authSessionId = result.sessionId;
+    next();
+  });
+}
+
+export const requireAuth: RequestHandler = createRequireAuth();
+
+export {
+  createRbacMiddleware,
+  requireAllPermissions,
+  requireAnyPermission,
+  requirePermission,
+} from './rbac.middleware.js';

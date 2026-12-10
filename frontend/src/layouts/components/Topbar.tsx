@@ -1,9 +1,17 @@
-import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { PLANT_LOCATIONS, type PlantCode } from '@/app/config/app.config';
+import { ROUTES } from '@/app/router/routes';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { useLogoutMutation } from '@/modules/auth/hooks/useAuth';
+import { useAuthStore } from '@/store/auth.store';
 import { useUiStore, type CurrencyCode } from '@/store/ui.store';
 
 export function Topbar() {
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const logoutMutation = useLogoutMutation();
   const {
     sidebarCollapsed,
     toggleSidebar,
@@ -13,6 +21,11 @@ export function Topbar() {
     currency,
     setCurrency,
   } = useUiStore();
+
+  const handleLogout = async () => {
+    await logoutMutation.mutateAsync();
+    navigate(ROUTES.LOGIN, { replace: true });
+  };
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#E5E2DA] bg-white px-4 lg:px-6">
@@ -42,12 +55,12 @@ export function Topbar() {
         <Badge tone="gold">v1 Foundation</Badge>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3">
         <select
           aria-label="Active Plant Location"
           value={activePlant}
           onChange={(e) => setActivePlant(e.target.value as PlantCode)}
-          className="h-8 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2.5 text-xs font-medium text-[#1E1F22] focus:outline-none focus:ring-2 focus:ring-[#F5B800]"
+          className="hidden h-8 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2.5 text-xs font-medium text-[#1E1F22] focus:outline-none focus:ring-2 focus:ring-[#F5B800] sm:block"
         >
           {PLANT_LOCATIONS.map((plant) => (
             <option key={plant.code} value={plant.code}>
@@ -60,11 +73,40 @@ export function Topbar() {
           aria-label="Currency"
           value={currency}
           onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-          className="h-8 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2 text-xs font-semibold text-[#1E1F22] focus:outline-none focus:ring-2 focus:ring-[#F5B800]"
+          className="hidden h-8 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2 text-xs font-semibold text-[#1E1F22] focus:outline-none focus:ring-2 focus:ring-[#F5B800] md:block"
         >
           <option value="INR">INR (₹)</option>
           <option value="USD">USD ($)</option>
         </select>
+
+        {user && (
+          <div className="flex items-center gap-2 border-l border-[#E5E2DA] pl-2.5">
+            <div className="hidden text-right leading-tight lg:block">
+              <div className="text-xs font-semibold text-[#1E1F22]">{user.email}</div>
+              <div className="text-[10px] font-medium text-[#5C5F66]">
+                {user.roles.map((r) => r.name).join(', ') || 'Authenticated User'}
+              </div>
+            </div>
+
+            <Link
+              to={ROUTES.SESSIONS}
+              title="Active Sessions"
+              className="inline-flex h-8 items-center rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2 text-xs font-medium text-[#1E1F22] hover:bg-[#F5F4F0]"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+            </Link>
+
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<LogOut className="h-3.5 w-3.5" />}
+              isLoading={logoutMutation.isPending}
+              onClick={() => void handleLogout()}
+            >
+              <span className="hidden sm:inline">Sign Out</span>
+            </Button>
+          </div>
+        )}
       </div>
     </header>
   );

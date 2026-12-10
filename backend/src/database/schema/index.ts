@@ -1,7 +1,6 @@
-/**
- * Domain database schemas will be exported from here as modules are added.
- * Example:
- *   export * from './items.schema.js';
- *   export * from './salesOrders.schema.js';
- */
-export {};
+export * from './enums.js';
+export * from './users.schema.js';
+export * from './rbac.schema.js';
+export * from './sessions.schema.js';
+export * from './securityEvents.schema.js';
+export * from './relations.js';

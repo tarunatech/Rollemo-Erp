@@ -8,12 +8,13 @@ import { compressionMiddleware } from './middleware/compression.middleware.js';
 import { errorMiddleware } from './middleware/error.middleware.js';
 import { notFoundMiddleware } from './middleware/notFound.middleware.js';
 import { requestLogger } from './middleware/requestLogger.middleware.js';
+import { authRoutes } from './modules/auth/index.js';
 import { healthRoutes } from './modules/health/index.js';
 
 export function createApp() {
   const app = express();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY);
 
   // Security & transport optimization
   app.use(helmet());
@@ -21,6 +22,8 @@ export function createApp() {
     cors({
       origin: appConfig.corsOrigins,
       credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
+      exposedHeaders: ['X-CSRF-Token'],
     }),
   );
   app.use(compressionMiddleware);
@@ -36,10 +39,7 @@ export function createApp() {
   // Versioned API v1 router
   const apiV1Router = Router();
   apiV1Router.use('/health', healthRoutes);
-
-  // Future ERP domain routes mount here, e.g.:
-  // apiV1Router.use('/items', itemRoutes);
-  // apiV1Router.use('/sales-orders', salesOrderRoutes);
+  apiV1Router.use('/auth', authRoutes);
 
   app.use(appConfig.apiPrefix, apiV1Router);
 

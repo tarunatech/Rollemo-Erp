@@ -1,11 +1,32 @@
+import { Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { RouteErrorBoundary } from '@/components/feedback';
+import { LoadingState, RouteErrorBoundary } from '@/components/feedback';
+import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
-import { LazyDashboardPage } from './lazyPages';
-import { ProtectedRoute } from './ProtectedRoute';
+import { LazyDashboardPage, LazyLoginPage, LazySessionsPage } from './lazyPages';
+import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute';
 import { ROUTES } from './routes';
 
 export const router = createBrowserRouter([
+  {
+    element: <PublicOnlyRoute />,
+    errorElement: <RouteErrorBoundary />,
+    children: [
+      {
+        element: <AuthLayout />,
+        children: [
+          {
+            path: ROUTES.LOGIN,
+            element: (
+              <Suspense fallback={<LoadingState label="Loading sign in..." />}>
+                <LazyLoginPage />
+              </Suspense>
+            ),
+          },
+        ],
+      },
+    ],
+  },
   {
     element: <ProtectedRoute />,
     errorElement: <RouteErrorBoundary />,
@@ -16,6 +37,10 @@ export const router = createBrowserRouter([
           {
             path: ROUTES.DASHBOARD,
             element: <LazyDashboardPage />,
+          },
+          {
+            path: ROUTES.SESSIONS,
+            element: <LazySessionsPage />,
           },
         ],
       },
