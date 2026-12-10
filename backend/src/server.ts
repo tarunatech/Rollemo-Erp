@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { createApp } from './app.js';
-import { closeDatabasePool } from './config/database.js';
 import { env } from './config/env.js';
+import { closeDatabasePool } from './database/connection.js';
 import { closeSocketServer, initSocketServer } from './sockets/index.js';
 import { logger } from './utils/logger.js';
 

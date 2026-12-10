@@ -57,8 +57,8 @@ export function SystemStatusCard() {
         </div>
 
         <div className="rounded-md border border-[#E5E2DA] bg-[#FAF9F5] p-3">
-          <div className="text-xs font-medium text-[#5C5F66]">Environment</div>
-          <div className="mt-1 text-sm font-bold text-[#1E1F22]">{data.environment}</div>
+          <div className="text-xs font-medium text-[#5C5F66]">Service</div>
+          <div className="mt-1 truncate text-sm font-bold text-[#1E1F22]">{data.service}</div>
         </div>
 
         <div className="rounded-md border border-[#E5E2DA] bg-[#FAF9F5] p-3">

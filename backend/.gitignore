@@ -4,4 +4,7 @@ dist/
 *.local
 *.log
 uploads/
+certs/
+*.crt
+*.pem
 .DS_Store

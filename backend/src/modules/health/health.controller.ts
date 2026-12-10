@@ -1,21 +1,17 @@
 import type { Request, Response } from 'express';
 import { appConfig } from '../../config/app.config.js';
-import { checkDatabaseHealth } from '../../config/database.js';
-import { env } from '../../config/env.js';
+import { checkDatabaseHealth } from '../../database/connection.js';
 import type { ApiSuccessResponse } from '../../types/api.types.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 
 interface HealthStatusPayload {
   status: 'healthy' | 'degraded';
   service: string;
-  version: string;
-  environment: string;
   timestamp: string;
   uptimeSeconds: number;
   database: {
     status: 'connected' | 'disconnected';
     latencyMs: number;
-    error?: string;
   };
 }
 
@@ -28,14 +24,11 @@ export const getHealthStatus = asyncHandler(async (_req: Request, res: Response)
     data: {
       status: isHealthy ? 'healthy' : 'degraded',
       service: appConfig.name,
-      version: appConfig.version,
-      environment: env.NODE_ENV,
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.round(process.uptime()),
       database: {
         status: dbHealth.ok ? 'connected' : 'disconnected',
         latencyMs: dbHealth.latencyMs,
-        ...(dbHealth.error ? { error: dbHealth.error } : {}),
       },
     },
   };

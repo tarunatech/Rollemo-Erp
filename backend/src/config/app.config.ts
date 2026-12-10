@@ -8,7 +8,7 @@ export const appConfig = {
   name: 'Rollamo Engineering ERP API',
   version: '1.0.0',
   apiPrefix: normalizedPrefix,
-  corsOrigins: env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean),
+  corsOrigins: [...env.CORS_ORIGINS] as string[],
   pagination: {
     defaultLimit: 25,
     maxLimit: 100,
@@ -16,4 +16,4 @@ export const appConfig = {
   compression: {
     thresholdBytes: 1024,
   },
-} as const;
+};
