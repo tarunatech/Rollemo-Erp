@@ -1,5 +1,16 @@
 import type { LucideIcon } from 'lucide-react';
-import { LayoutDashboard, ShieldCheck } from 'lucide-react';
+import {
+  Bell,
+  Building2,
+  FileSearch,
+  Hash,
+  LayoutDashboard,
+  Shield,
+  ShieldCheck,
+  Sliders,
+  UserCog,
+  Users,
+} from 'lucide-react';
 import { ROUTES } from '@/app/router/routes';
 
 export type NavGroup =
@@ -18,11 +29,12 @@ export interface ModuleNavItem {
   group: NavGroup;
   icon: LucideIcon;
   permission?: string;
+  permissions?: readonly string[];
 }
 
 /**
  * Centralized module navigation registry.
- * UI visibility checks via `permission` are UX hints only; backend APIs enforce RBAC authoritatively.
+ * UI visibility checks via `permission` / `permissions` are UX hints only; backend APIs enforce RBAC authoritatively.
  */
 export const MODULE_NAVIGATION: readonly ModuleNavItem[] = [
   {
@@ -31,6 +43,69 @@ export const MODULE_NAVIGATION: readonly ModuleNavItem[] = [
     path: ROUTES.DASHBOARD,
     group: 'Commercial',
     icon: LayoutDashboard,
+  },
+  {
+    id: 'organization',
+    label: 'Organization',
+    path: ROUTES.ADMIN_ORGANIZATION,
+    group: 'Enablement',
+    icon: Building2,
+    permissions: ['admin.organization.view', 'settings.system.read'],
+  },
+  {
+    id: 'users',
+    label: 'User Management',
+    path: ROUTES.ADMIN_USERS,
+    group: 'Enablement',
+    icon: Users,
+    permissions: ['admin.users.view', 'settings.users.read'],
+  },
+  {
+    id: 'employees',
+    label: 'Employee Profiles',
+    path: ROUTES.ADMIN_EMPLOYEES,
+    group: 'Enablement',
+    icon: UserCog,
+    permissions: ['admin.employees.view', 'employees.profiles.read'],
+  },
+  {
+    id: 'roles',
+    label: 'Roles & RBAC',
+    path: ROUTES.ADMIN_ROLES,
+    group: 'Enablement',
+    icon: Shield,
+    permissions: ['admin.roles.view', 'settings.roles.read'],
+  },
+  {
+    id: 'settings',
+    label: 'System Settings',
+    path: ROUTES.ADMIN_SETTINGS,
+    group: 'Enablement',
+    icon: Sliders,
+    permissions: ['admin.settings.view', 'settings.system.read'],
+  },
+  {
+    id: 'document-sequences',
+    label: 'Document Numbering',
+    path: ROUTES.ADMIN_DOCUMENT_SEQUENCES,
+    group: 'Enablement',
+    icon: Hash,
+    permissions: ['admin.document_sequences.view', 'admin.settings.view', 'settings.system.read'],
+  },
+  {
+    id: 'audit-logs',
+    label: 'Audit Logs',
+    path: ROUTES.ADMIN_AUDIT_LOGS,
+    group: 'Enablement',
+    icon: FileSearch,
+    permissions: ['admin.audit_logs.view', 'settings.security_events.read'],
+  },
+  {
+    id: 'notifications',
+    label: 'Notifications',
+    path: ROUTES.ADMIN_NOTIFICATIONS,
+    group: 'Enablement',
+    icon: Bell,
   },
   {
     id: 'sessions',

@@ -1,7 +1,7 @@
 import { X } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { MODULE_NAVIGATION, type NavGroup } from '@/app/config/navigation';
-import { hasPermission } from '@/modules/auth/utils/permissions';
+import { hasAnyPermission, hasPermission } from '@/modules/auth/utils/permissions';
 import { useAuthStore } from '@/store/auth.store';
 import { useUiStore } from '@/store/ui.store';
 import { cn } from '@/utils/cn';
@@ -23,9 +23,13 @@ export function Sidebar() {
   const renderLinks = () => (
     <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Primary Navigation">
       {NAV_GROUPS.map((group) => {
-        const items = MODULE_NAVIGATION.filter(
-          (item) => item.group === group && (!item.permission || hasPermission(user, item.permission)),
-        );
+        const items = MODULE_NAVIGATION.filter((item) => {
+          if (item.group !== group) return false;
+          if (item.permissions && item.permissions.length > 0) {
+            return hasAnyPermission(user, item.permissions);
+          }
+          return !item.permission || hasPermission(user, item.permission);
+        });
         if (items.length === 0) return null;
 
         return (

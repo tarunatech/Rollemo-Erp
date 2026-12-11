@@ -3,7 +3,21 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { LoadingState, RouteErrorBoundary } from '@/components/feedback';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
-import { LazyDashboardPage, LazyLoginPage, LazySessionsPage } from './lazyPages';
+import {
+  LazyAuditLogsPage,
+  LazyDashboardPage,
+  LazyDocumentNumberingPage,
+  LazyEmployeesListPage,
+  LazyLoginPage,
+  LazyNotificationsPage,
+  LazyOrganizationProfilePage,
+  LazyRolePermissionsPage,
+  LazyRolesListPage,
+  LazySessionsPage,
+  LazySystemSettingsPage,
+  LazyUserDetailPage,
+  LazyUsersListPage,
+} from './lazyPages';
 import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute';
 import { ROUTES } from './routes';
 
@@ -41,6 +55,120 @@ export const router = createBrowserRouter([
           {
             path: ROUTES.SESSIONS,
             element: <LazySessionsPage />,
+          },
+          {
+            path: ROUTES.ADMIN_NOTIFICATIONS,
+            element: <LazyNotificationsPage />,
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['admin.organization.view', 'settings.system.read']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ADMIN_ORGANIZATION,
+                element: <LazyOrganizationProfilePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['admin.users.view', 'settings.users.read']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ADMIN_USERS,
+                element: <LazyUsersListPage />,
+              },
+              {
+                path: ROUTES.ADMIN_USER_DETAIL,
+                element: <LazyUserDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['admin.roles.view', 'settings.roles.read']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ADMIN_ROLES,
+                element: <LazyRolesListPage />,
+              },
+              {
+                path: ROUTES.ADMIN_ROLE_PERMISSIONS,
+                element: <LazyRolePermissionsPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['admin.employees.view', 'employees.profiles.read']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ADMIN_EMPLOYEES,
+                element: <LazyEmployeesListPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['admin.settings.view', 'settings.system.read']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ADMIN_SETTINGS,
+                element: <LazySystemSettingsPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  'admin.document_sequences.view',
+                  'admin.settings.view',
+                  'settings.system.read',
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ADMIN_DOCUMENT_SEQUENCES,
+                element: <LazyDocumentNumberingPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['admin.audit_logs.view', 'settings.security_events.read']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ADMIN_AUDIT_LOGS,
+                element: <LazyAuditLogsPage />,
+              },
+            ],
           },
         ],
       },

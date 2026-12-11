@@ -44,12 +44,10 @@ describe('TanStack Query & Zustand foundation', () => {
     expect(initial.sidebarCollapsed).toBe(false);
 
     initial.toggleSidebar();
-    initial.setActivePlant('GIDC-TR');
     initial.setCurrency('USD');
 
     const updated = useUiStore.getState();
     expect(updated.sidebarCollapsed).toBe(true);
-    expect(updated.activePlant).toBe('GIDC-TR');
     expect(updated.currency).toBe('USD');
   });
 });

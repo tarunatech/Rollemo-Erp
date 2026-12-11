@@ -1,4 +1,7 @@
 import { relations } from 'drizzle-orm';
+import { auditLogs } from './auditLogs.schema.js';
+import { notifications } from './notifications.schema.js';
+import { organizationSettings } from './organizationSettings.schema.js';
 import { permissions, rolePermissions, roles, userRoles } from './rbac.schema.js';
 import { securityEvents } from './securityEvents.schema.js';
 import { refreshTokens, sessions } from './sessions.schema.js';
@@ -13,6 +16,9 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   assignedRoles: many(userRoles, { relationName: 'userRoleAssigner' }),
   sessions: many(sessions),
   securityEvents: many(securityEvents),
+  auditLogs: many(auditLogs),
+  notifications: many(notifications),
+  updatedSettings: many(organizationSettings),
 }));
 
 export const employeeProfilesRelations = relations(employeeProfiles, ({ one }) => ({
@@ -87,5 +93,26 @@ export const securityEventsRelations = relations(securityEvents, ({ one }) => ({
   session: one(sessions, {
     fields: [securityEvents.sessionId],
     references: [sessions.id],
+  }),
+}));
+
+export const organizationSettingsRelations = relations(organizationSettings, ({ one }) => ({
+  updatedByUser: one(users, {
+    fields: [organizationSettings.updatedBy],
+    references: [users.id],
+  }),
+}));
+
+export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
+  actorUser: one(users, {
+    fields: [auditLogs.actorUserId],
+    references: [users.id],
+  }),
+}));
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  recipientUser: one(users, {
+    fields: [notifications.recipientUserId],
+    references: [users.id],
   }),
 }));

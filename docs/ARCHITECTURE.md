@@ -108,13 +108,13 @@ For Supabase development:
 | State Category | Tool | Examples |
 |---|---|---|
 | **Server state** | TanStack React Query (`QueryClient` + `createModuleQueryKeys`) | API records, lists, detail views, mutations, cache invalidation |
-| **Shared client UI state** | Zustand (`src/store/ui.store.ts`) | Sidebar collapsed/mobile state, active plant display/filter context, display currency |
+| **Shared client UI state** | Zustand (`src/store/ui.store.ts`) | Sidebar collapsed/mobile state, display currency |
 | **Local component state** | React `useState` / `useReducer` | Modal/drawer open flags, local form inputs, transient UI toggles |
 | **Shareable view state** | React Router `useSearchParams` | Table pagination, search queries, list filters, active tab |
 
 **Rules:**
 - Never store backend API responses in Zustand.
-- Never treat Zustand `activePlant` as an authorization boundary.
+- Rollamo operates on a single-organization, single-location model; no plant-level scoping or plant selector is used.
 
 ---
 
@@ -133,3 +133,14 @@ npm test
 ```
 
 All Phase 1 tests mock database pools and HTTP transport—they never connect to Supabase, staging, or production databases.
+
+---
+
+## 7. Phase 1 ERP Administration & Foundation Modules
+
+- **Organization Profile (`/api/v1/admin/organization`)**: Single-organization profile (`organizations` table) for Rollamo Die & Tool Pvt. Ltd.
+- **System Settings (`/api/v1/admin/settings`)**: Database-backed settings (`organization_settings`) across `ORGANIZATION`, `OPERATIONAL`, `SECURITY`, and `FINANCIAL` categories.
+- **User, Employee & RBAC Administration (`/api/v1/admin/users`, `/api/v1/admin/employees`, `/api/v1/admin/roles`, `/api/v1/admin/permissions`)**: Preserves `users` and `auth` module; extends `employee_profiles` with `department`, `email`, and `employment_status` while keeping auth identity separate from workforce records.
+- **Document Numbering Service (`/api/v1/admin/document-sequences`)**: Transaction-safe (`SELECT ... FOR UPDATE`) sequence allocation (`document_sequences`) supporting `CALENDAR_YEAR`, `FINANCIAL_YEAR`, and `NONE` reset cycles.
+- **Business Audit Logs (`/api/v1/admin/audit-logs`)**: Immutable `audit_logs` table with automatic secret redaction and filtering.
+- **Notification Centre (`/api/v1/notifications`)**: Persisted `notifications` table integrated with Socket.IO `user:<id>` rooms and Topbar unread badge.

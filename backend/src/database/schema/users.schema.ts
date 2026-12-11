@@ -9,7 +9,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { userStatusEnum } from './enums.js';
+import { employmentStatusEnum, userStatusEnum } from './enums.js';
 
 export const users = pgTable(
   'users',
@@ -41,7 +41,10 @@ export const employeeProfiles = pgTable(
     firstName: varchar('first_name', { length: 100 }).notNull(),
     lastName: varchar('last_name', { length: 100 }).notNull(),
     designation: varchar('designation', { length: 120 }),
+    department: varchar('department', { length: 120 }),
     phone: varchar('phone', { length: 30 }),
+    email: varchar('email', { length: 255 }),
+    employmentStatus: employmentStatusEnum('employment_status').default('ACTIVE').notNull(),
     isActive: boolean('is_active').default(true).notNull(),
     joinedAt: timestamp('joined_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -51,5 +54,7 @@ export const employeeProfiles = pgTable(
     uniqueIndex('employee_profiles_user_id_uq').on(table.userId),
     uniqueIndex('employee_profiles_code_lower_uq').on(sql`lower(${table.employeeCode})`),
     index('employee_profiles_is_active_idx').on(table.isActive),
+    index('employee_profiles_department_idx').on(table.department),
+    index('employee_profiles_employment_status_idx').on(table.employmentStatus),
   ],
 );

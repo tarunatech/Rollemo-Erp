@@ -4,13 +4,13 @@ import { useUiStore } from '@/store/ui.store';
 import { SystemStatusCard } from '../components/SystemStatusCard';
 
 export default function DashboardPage() {
-  const { activePlant, currency } = useUiStore();
+  const { currency } = useUiStore();
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Rollamo Engineering ERP"
-        description="Modular architecture foundation optimized for low-bandwidth (~4 Mbps) plant operations."
+        description="Modular architecture foundation for Rollamo Die & Tool Pvt. Ltd."
         breadcrumbs={[{ label: 'ERP' }, { label: 'Dashboard' }]}
       />
 
@@ -20,8 +20,8 @@ export default function DashboardPage() {
         <Card title="Active Session Context" subtitle="Client-side UI state (Zustand)">
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div>
-              <dt className="text-xs text-[#5C5F66]">Operating Plant</dt>
-              <dd className="font-semibold text-[#1E1F22]">{activePlant}</dd>
+              <dt className="text-xs text-[#5C5F66]">Operating Model</dt>
+              <dd className="font-semibold text-[#1E1F22]">Single Location</dd>
             </div>
             <div>
               <dt className="text-xs text-[#5C5F66]">Display Currency</dt>

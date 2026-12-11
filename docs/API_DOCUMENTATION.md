@@ -4,7 +4,7 @@
 **Default Base URL (Development):** `http://localhost:5000/api/v1`  
 **Protocol Format:** JSON (`application/json`) over HTTP/HTTPS + Socket.IO (`websocket`, `polling`)
 
-This document describes all API endpoints, security controls, cookies, headers, error contracts, and Socket.IO authentication contracts currently implemented in Rollamo Engineering ERP (Phases 1 through 3D.1).
+This document describes all API endpoints, security controls, cookies, headers, error contracts, and Socket.IO authentication contracts currently implemented in Rollamo Engineering ERP (Phase 1 Administration & Foundation).
 
 ---
 
@@ -124,7 +124,7 @@ Lightweight process liveness probe (`Cache-Control: no-store`).
 
 Mounted at `/api/v1/auth`.
 
-> **Account Provisioning Policy:** There is no public `/register` or `/signup` endpoint. Initial administrator setup uses the CLI-only command `npm run db:bootstrap-admin` (see [docs/AUTH_BOOTSTRAP.md](AUTH_BOOTSTRAP.md)). Administrative user-management HTTP endpoints (`/users`, `/roles`) are scheduled for Phase 4+.
+> **Account Provisioning Policy:** There is no public `/register` or `/signup` endpoint. Initial administrator setup uses the CLI-only command `npm run db:bootstrap-admin` (see [docs/AUTH_BOOTSTRAP.md](AUTH_BOOTSTRAP.md)). Subsequent users and roles are managed via the protected `/api/v1/admin/users` and `/api/v1/admin/roles` endpoints.
 
 ---
 
@@ -360,11 +360,66 @@ Implemented in [backend/src/sockets/index.ts](../backend/src/sockets/index.ts):
 
 ---
 
-## 6. Endpoint Coverage Summary
+## 6. Phase 1 ERP Administration & Notification Endpoints
+
+All administration endpoints require `requireAuth` (`Authorization: Bearer <accessToken>`), RBAC permission checks (`requireAnyPermission`), and `requireCsrf` (`Origin` + `X-CSRF-Token` + `rollamo_csrf` cookie) on state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`).
+
+### 6.1 Organization Profile (`/api/v1/admin/organization`)
+- `GET /api/v1/admin/organization` (`admin.organization.view` | `settings.system.read`) — Returns the single primary organization record (auto-seeding default Rollamo Die & Tool Pvt. Ltd. if none exists).
+- `PUT /api/v1/admin/organization` (`admin.organization.manage` | `settings.system.update`) — Updates `name`, `legalName`, `code`, `gstin`, `registeredAddress`, `country`, `state`, `city`, `contactEmail`, `contactNumber`, `website`, `defaultCurrency`, `timezone`, and `isActive`. Records `audit_logs` and notifies admins.
+
+### 6.2 System Settings (`/api/v1/admin/settings`)
+- `GET /api/v1/admin/settings?category=ORGANIZATION|OPERATIONAL|SECURITY|FINANCIAL` (`admin.settings.view` | `settings.system.read`) — Returns database-backed settings (auto-seeding defaults if missing). Never exposes server secrets or environment variables.
+- `PUT /api/v1/admin/settings` (`admin.settings.manage` | `settings.system.update`) — Batch-updates `{ settings: [{ key, value }] }` against allowlisted setting definitions and records `audit_logs`.
+
+### 6.3 User Administration (`/api/v1/admin/users`)
+- `GET /api/v1/admin/users` (`admin.users.view` | `settings.users.read`) — Paginated user list with `page`, `limit`, `search`, `status`, `roleId`. Never exposes `passwordHash`.
+- `GET /api/v1/admin/users/:userId` (`admin.users.view` | `settings.users.read`) — Returns user details, assigned roles, resolved `effectivePermissions`, and `activeSessions`.
+- `POST /api/v1/admin/users` (`admin.users.create` | `settings.users.create`) — Creates user with Argon2id hashed password, optional `roleIds` (blocks non-`SUPER_ADMIN` from assigning `SUPER_ADMIN`), audit log, and admin notification.
+- `PATCH /api/v1/admin/users/:userId` (`admin.users.update` | `settings.users.update`) — Updates `email` or `status`. Deactivating/locking revokes all active sessions & Socket.IO connections and prevents deactivating the last active `SUPER_ADMIN` or self.
+- `PUT /api/v1/admin/users/:userId/roles` (`admin.users.update` | `admin.roles.manage` | `settings.users.update`) — Replaces user role assignments (`{ roleIds }`) with escalation & last-`SUPER_ADMIN` protection.
+- `GET /api/v1/admin/users/:userId/sessions` (`admin.users.view` | `settings.users.read`) — Lists sessions for the target user.
+- `DELETE /api/v1/admin/users/:userId/sessions/:sessionId` (`admin.users.update` | `admin.users.delete` | `settings.users.update`) — Revokes a specific session and disconnects its Socket.IO sockets.
+- `POST /api/v1/admin/users/:userId/reset-password` (`admin.users.update` | `settings.users.update`) — Sets a new Argon2id password, revokes all active sessions, records audit log, and notifies the user.
+
+### 6.4 Employee Profile Administration (`/api/v1/admin/employees`)
+- `GET /api/v1/admin/employees` (`admin.employees.view` | `employees.profiles.read`) — Paginated employee directory with `search`, `department`, `employmentStatus`, `linkedOnly`.
+- `GET /api/v1/admin/employees/:employeeId` (`admin.employees.view` | `employees.profiles.read`) — Returns employee profile and optional linked user summary.
+- `POST /api/v1/admin/employees` (`admin.employees.manage` | `employees.profiles.create`) — Creates employee profile (with or without `userId`, enforcing 1:1 `userId` uniqueness).
+- `PATCH /api/v1/admin/employees/:employeeId` (`admin.employees.manage` | `employees.profiles.update`) — Updates employee fields or links/unlinks `userId`.
+
+### 6.5 RBAC Administration (`/api/v1/admin/roles`, `/api/v1/admin/permissions`)
+- `GET /api/v1/admin/roles` (`admin.roles.view` | `settings.roles.read`) — Lists all roles with permission and user counts.
+- `GET /api/v1/admin/roles/:roleId` (`admin.roles.view` | `settings.roles.read`) — Returns role details with assigned permissions.
+- `POST /api/v1/admin/roles` (`admin.roles.manage` | `settings.roles.create`) — Creates a custom role (`code`, `name`, `description`, `isActive`, optional `permissionIds`).
+- `PATCH /api/v1/admin/roles/:roleId` (`admin.roles.manage` | `settings.roles.update`) — Updates role metadata/status (prevents deactivating `SUPER_ADMIN`).
+- `PUT /api/v1/admin/roles/:roleId/permissions` (`admin.roles.manage` | `settings.roles.update`) — Replaces role permissions (prevents removing critical admin permissions from `SUPER_ADMIN`).
+- `GET /api/v1/admin/permissions` (`admin.roles.view` | `settings.roles.read`) — Lists all `module.resource.action` permissions.
+
+### 6.6 Document Numbering (`/api/v1/admin/document-sequences`)
+- `GET /api/v1/admin/document-sequences` (`admin.document_sequences.view` | `admin.settings.view` | `settings.system.read`) — Lists configured document sequences (auto-seeding `ENQUIRY`, `QUOTATION`, `SALES_ORDER`, `MATERIAL_REQUEST`, `PURCHASE_ORDER`, `WORK_ORDER`, `QUALITY_REPORT`, `DELIVERY_CHALLAN`, `INVOICE`).
+- `PUT /api/v1/admin/document-sequences` (`admin.document_sequences.manage` | `admin.settings.manage` | `settings.system.update`) — Creates or updates `prefix`, `padding`, `resetCycle` (`FINANCIAL_YEAR | CALENDAR_YEAR | NONE`), `currentPeriod`, `nextNumber`, and `isActive`.
+
+### 6.7 Audit Logs (`/api/v1/admin/audit-logs`)
+- `GET /api/v1/admin/audit-logs` (`admin.audit_logs.view` | `settings.security_events.read`) — Paginated immutable business audit logs with `actorUserId`, `module`, `action`, `entityType`, `fromDate`, `toDate`, and `search`.
+
+### 6.8 Notifications (`/api/v1/notifications`)
+- `GET /api/v1/notifications` (`requireAuth`) — Paginated notifications for the authenticated user (`unreadOnly`, `category`).
+- `GET /api/v1/notifications/unread-count` (`requireAuth`) — Returns `{ unreadCount }`.
+- `PATCH /api/v1/notifications/:notificationId/read` (`requireAuth` + `requireCsrf`) — Marks one notification as read.
+- `POST /api/v1/notifications/read-all` (`requireAuth` + `requireCsrf`) — Marks all unread notifications for the user as read.
+- **Socket.IO Event:** Server emits `notification:new` to room `user:<recipientUserId>` whenever a notification is persisted.
+
+---
+
+## 7. Endpoint Coverage Summary
 
 | Domain | Implemented Endpoints | Status |
 |---|---|---|
-| System Health | `GET /health`, `GET /health/live` | Implemented (Phase 1) |
-| Authentication & Sessions | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/me`, `GET /auth/sessions`, `DELETE /auth/sessions/:sessionId` | Implemented (Phase 3B–3C.2) |
-| User & Role Admin (`/users`, `/roles`) | — | Schema & `settings.users.*` / `settings.roles.*` RBAC permissions seeded; HTTP routes planned for Phase 4 |
-| ERP Business Modules (CRM, Enquiries, Quotations, Engineering/DFM, Costing, Sales Orders, Production, MRP, Purchase, Inventory, Quality, Dispatch, Finance, Employees, Machines, Documents, Reports) | — | Initial RBAC permissions seeded; module schemas & routes planned in subsequent phases |
+| System Health | `GET /health`, `GET /health/live` | Implemented |
+| Authentication & Sessions | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/me`, `GET /auth/sessions`, `DELETE /auth/sessions/:sessionId` | Implemented |
+| Organization & Settings | `GET/PUT /admin/organization`, `GET/PUT /admin/settings` | Implemented (Phase 1) |
+| User, Employee & RBAC Admin | `/admin/users/*`, `/admin/employees/*`, `/admin/roles/*`, `/admin/permissions` | Implemented (Phase 1) |
+| Document Numbering & Audit | `GET/PUT /admin/document-sequences`, `GET /admin/audit-logs` | Implemented (Phase 1) |
+| Notifications | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `POST /notifications/read-all` | Implemented (Phase 1) |
+| ERP Business Modules (CRM, Enquiries, Quotations, Engineering/DFM, Costing, Sales Orders, Production, MRP, Purchase, Inventory, Quality, Dispatch, Finance, Machines, Documents, Reports) | — | Initial RBAC permissions & document sequences ready; module routes planned in subsequent phases |

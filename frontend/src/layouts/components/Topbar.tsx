@@ -1,9 +1,9 @@
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react';
+import { Bell, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { PLANT_LOCATIONS, type PlantCode } from '@/app/config/app.config';
 import { ROUTES } from '@/app/router/routes';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { useUnreadNotificationCountQuery } from '@/modules/admin/hooks/useAdmin';
 import { useLogoutMutation } from '@/modules/auth/hooks/useAuth';
 import { useAuthStore } from '@/store/auth.store';
 import { useUiStore, type CurrencyCode } from '@/store/ui.store';
@@ -16,11 +16,12 @@ export function Topbar() {
     sidebarCollapsed,
     toggleSidebar,
     setMobileSidebarOpen,
-    activePlant,
-    setActivePlant,
     currency,
     setCurrency,
   } = useUiStore();
+
+  const { data: unreadData } = useUnreadNotificationCountQuery(Boolean(user));
+  const unreadCount = unreadData?.unreadCount ?? 0;
 
   const handleLogout = async () => {
     await logoutMutation.mutateAsync();
@@ -57,19 +58,6 @@ export function Topbar() {
 
       <div className="flex items-center gap-2.5 sm:gap-3">
         <select
-          aria-label="Active Plant Location"
-          value={activePlant}
-          onChange={(e) => setActivePlant(e.target.value as PlantCode)}
-          className="hidden h-8 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2.5 text-xs font-medium text-[#1E1F22] focus:outline-none focus:ring-2 focus:ring-[#F5B800] sm:block"
-        >
-          {PLANT_LOCATIONS.map((plant) => (
-            <option key={plant.code} value={plant.code}>
-              {plant.label}
-            </option>
-          ))}
-        </select>
-
-        <select
           aria-label="Currency"
           value={currency}
           onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
@@ -87,6 +75,20 @@ export function Topbar() {
                 {user.roles.map((r) => r.name).join(', ') || 'Authenticated User'}
               </div>
             </div>
+
+            <Link
+              to={ROUTES.ADMIN_NOTIFICATIONS}
+              title="Notification Centre"
+              aria-label="Notifications"
+              className="relative inline-flex h-8 items-center rounded-md border border-[#E5E2DA] bg-[#FAF9F5] px-2 text-xs font-medium text-[#1E1F22] hover:bg-[#F5F4F0]"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              {unreadCount > 0 && (
+                <span className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-[#F5B800] px-1 text-[10px] font-bold text-[#1E1F22]">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </Link>
 
             <Link
               to={ROUTES.SESSIONS}
