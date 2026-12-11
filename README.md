@@ -4,15 +4,16 @@ Internal Manufacturing ERP for **Rollamo Die & Tool Pvt. Ltd.** (`ROLLAMO ENGINE
 
 ---
 
-## Project Status (Implemented Through Phase 3D.1)
+## Project Status (Phase 1 ERP Administration & Foundation Completed)
 
 | Phase | Scope | Current State |
 |---|---|---|
-| **Phase 1 — Foundation & Database Infra** | Express 5 API + health checks, Zod env validation, Pino log redaction, PG pool/TLS (`DATABASE_URL` vs `MIGRATION_DATABASE_URL`), React 19 + Vite + Axios + TanStack Query + Zustand shell | Completed |
-| **Phase 2B — Database Schema & Initial RBAC** | 9 PostgreSQL tables, 3 enums, indexes/constraints, initial migration `0000_slim_fallen_one.sql`, idempotent RBAC seed (`9` roles, `74` permissions, `181` role-permission mappings), zero default users | Applied to Supabase dev DB |
-| **Phase 3A–3C.2 — Backend Auth, RBAC & Socket Security** | Argon2id password service, HS256 JWT service, SHA-256 rotated refresh tokens + reuse detection, fixed-lifetime sessions, CSRF (Origin + HMAC-SHA256 double-submit), IP + normalized-email rate limiting, `requireAuth` + `requirePermission` guards, CLI `SUPER_ADMIN` bootstrap, Socket.IO handshake + per-event active-connection revocation hardening | Completed (`85/85` backend tests passing) |
-| **Phase 3D–3D.1 — Frontend Auth Integration & Hardening** | Memory-only access/CSRF token storage, Zustand auth lifecycle state, `/login` & `/settings/sessions` UI, `ProtectedRoute` + `PublicOnlyRoute` + RBAC UI helpers, Axios single-flight refresh, cross-tab Web Locks + BroadcastChannel coordinator (`LOGOUT` / `REFRESH_COMPLETED` / fail-closed fallbacks), CSRF deployment topology validation | Completed (`29/29` frontend tests passing) |
-| **Phase 4+ — User Admin & ERP Business Modules** | User/Role Management CRUD + CRM, Enquiries, Quotations, Engineering/DFM, Costing, Sales Orders, Production, MRP, Purchase, Inventory, Quality, Dispatch, Finance/GST, Employees, Machines, Documents, Reports | Planned (RBAC permissions seeded; module routes & UI pending) |
+| **Foundation & Database Infra** | Express 5 API + health checks, Zod env validation, Pino log redaction, PG pool/TLS (`DATABASE_URL` vs `MIGRATION_DATABASE_URL`), React 19 + Vite + Axios + TanStack Query + Zustand shell | Completed |
+| **Database Schema & RBAC** | 14 PostgreSQL tables, 7 enums, migrations `0000_slim_fallen_one.sql` & `0001_phase1_erp_admin.sql`, idempotent RBAC seed (`9` roles, `90` permissions), zero default users | Completed |
+| **Auth, RBAC & Socket Security** | Argon2id password service, HS256 JWT service, SHA-256 rotated refresh tokens + reuse detection, fixed-lifetime sessions, CSRF (Origin + HMAC-SHA256 double-submit), rate limiting, `requireAuth` + `requirePermission` guards, CLI `SUPER_ADMIN` bootstrap, Socket.IO handshake + per-event revocation | Completed |
+| **Frontend Auth & Cross-Tab Hardening** | Memory-only access/CSRF token storage, Zustand auth lifecycle state, `/login` & `/settings/sessions` UI, `ProtectedRoute` + `PublicOnlyRoute` + RBAC UI helpers, Axios single-flight refresh, cross-tab Web Locks + BroadcastChannel coordinator | Completed |
+| **Phase 1 — ERP Administration & Foundation** | Single-organization profile, System Settings (`ORGANIZATION`/`OPERATIONAL`/`SECURITY`/`FINANCIAL`), User Admin (CRUD, role assignment, session revocation, password reset), Employee Profiles (with optional 1:1 user link), RBAC Admin, transaction-safe Document Numbering (`SELECT ... FOR UPDATE`), immutable Audit Logs, persisted Notifications + Socket.IO + Topbar badge, and all 10 Admin UI pages | Completed (`93/93` backend tests, `33/33` frontend tests passing) |
+| **Business ERP Modules** | CRM, Enquiries, Quotations, Engineering/DFM, Costing, Sales Orders, Production, MRP, Purchase, Inventory, Quality, Dispatch, Finance/GST, Machines, Documents, Reports | Planned (RBAC permissions & document sequences ready) |
 
 ---
 
@@ -51,15 +52,16 @@ Rollamo-ERP/
 │       ├── app/                      # App.tsx (AuthBootstrap), AppProviders, QueryProvider, router, navigation
 │       ├── components/               # Reusable UI primitives, common & feedback components
 │       ├── constants/                # CACHE_POLICIES & QUERY_KEYS factory
-│       ├── layouts/                  # MainLayout, AuthLayout, Sidebar (RBAC filtered), Topbar (user & logout)
+│       ├── layouts/                  # MainLayout, AuthLayout, Sidebar (RBAC filtered), Topbar (notifications, currency, sign out)
 │       ├── modules/
+│       │   ├── admin/                # 10 Admin pages (Org, Users, User Detail, Roles, Permissions, Employees, Settings, Sequences, Audit, Notifications)
 │       │   ├── auth/                 # LoginPage, SessionsPage, authService, crossTabAuthCoordinator, hooks, RBAC/CSRF helpers
 │       │   └── dashboard/            # DashboardPage & SystemStatusCard
 │       ├── services/
 │       │   ├── api/                  # apiClient, endpoints, normalized errors, auth/CSRF & refresh interceptors
 │       │   └── storage/              # tokenStorage (memory-only access + CSRF tokens, no localStorage/sessionStorage)
-│       ├── store/                    # auth.store.ts (auth lifecycle/user) & ui.store.ts (plant/currency/sidebar)
-│       ├── tests/                    # Vitest + jsdom suites (6 test files, 29 tests)
+│       ├── store/                    # auth.store.ts (auth lifecycle/user) & ui.store.ts (currency/sidebar)
+│       ├── tests/                    # Vitest + jsdom suites (7 test files, 33 tests)
 │       └── types/                    # Shared frontend API, Auth & Session types
 ├── docs/
 │   ├── PROJECT_DOCUMENTATION.md      # Complete system documentation (architecture, schema, RBAC, UI, tests)
@@ -74,12 +76,12 @@ Rollamo-ERP/
 ## Database & RBAC Summary
 
 - **Schema ([backend/src/database/schema/](backend/src/database/schema/)):**
-  - **Tables (`9`):** `users`, `employee_profiles`, `roles`, `permissions`, `user_roles`, `role_permissions`, `sessions`, `refresh_tokens`, `security_events`
-  - **Enums (`3`):** `user_status` (`ACTIVE`, `DISABLED`, `LOCKED`), `session_status` (`ACTIVE`, `REVOKED`, `EXPIRED`), `security_event_type` (13 audit event types)
-  - **Key Constraints:** Case-insensitive email uniqueness (`users_email_lower_uq`), single active token per family (`refresh_tokens_active_family_uq`), `refresh_tokens.token_hash` uniqueness, `CASCADE`/`RESTRICT`/`SET NULL` audit preservation rules.
+  - **Tables (`14`):** `users`, `employee_profiles`, `roles`, `permissions`, `user_roles`, `role_permissions`, `sessions`, `refresh_tokens`, `security_events`, `organizations`, `organization_settings`, `document_sequences`, `audit_logs`, `notifications`
+  - **Enums (`7`):** `user_status`, `session_status`, `security_event_type`, `employment_status`, `setting_category`, `document_reset_cycle`, `notification_category`
+  - **Key Constraints:** Case-insensitive email & employee code uniqueness, single active token per family (`refresh_tokens_active_family_uq`), `refresh_tokens.token_hash` uniqueness, `CASCADE`/`RESTRICT`/`SET NULL` audit preservation rules.
 - **Seeded RBAC Catalog ([rbac.catalog.ts](backend/src/database/seeds/rbac.catalog.ts)):**
   - `9` roles: `SUPER_ADMIN` (`isSystem: true`), `PRODUCTION_MANAGER`, `QUALITY_HEAD`, `SALES_DIRECTOR`, `FINANCE_MANAGER`, `PURCHASE_MANAGER`, `STORE_MANAGER`, `OPERATOR`, `EMPLOYEE`
-  - `74` `module.resource.action` permissions and `181` role-permission mappings (`0` users created automatically).
+  - `90` `module.resource.action` permissions (`0` users created automatically).
 
 ---
 

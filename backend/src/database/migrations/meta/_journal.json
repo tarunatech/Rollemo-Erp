@@ -8,6 +8,13 @@
       "when": 1796802489776,
       "tag": "0000_slim_fallen_one",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796899500000,
+      "tag": "0001_phase1_erp_admin",
+      "breakpoints": true
     }
   ]
 }

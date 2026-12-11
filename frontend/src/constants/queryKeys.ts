@@ -40,4 +40,20 @@ export const QUERY_KEYS = {
     me: ['auth', 'me'] as const,
     sessions: ['auth', 'sessions'] as const,
   },
+  admin: {
+    organization: ['admin', 'organization'] as const,
+    settings: (category?: string) => ['admin', 'settings', category ?? 'ALL'] as const,
+    users: createModuleQueryKeys('admin-users'),
+    userSessions: (userId: string) => ['admin-users', 'sessions', userId] as const,
+    employees: createModuleQueryKeys('admin-employees'),
+    roles: createModuleQueryKeys('admin-roles'),
+    permissions: ['admin', 'permissions'] as const,
+    documentSequences: ['admin', 'document-sequences'] as const,
+    auditLogs: createModuleQueryKeys('admin-audit-logs'),
+  },
+  notifications: {
+    all: ['notifications'] as const,
+    list: (filters?: Record<string, unknown>) => ['notifications', 'list', filters ?? {}] as const,
+    unreadCount: ['notifications', 'unread-count'] as const,
+  },
 } as const;

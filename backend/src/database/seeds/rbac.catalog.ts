@@ -130,6 +130,24 @@ export const INITIAL_PERMISSIONS: readonly SeedPermissionDef[] = [
   perm('settings', 'roles', 'create', 'Create configurable roles'),
   perm('settings', 'roles', 'update', 'Update role permissions and active state'),
   perm('settings', 'security_events', 'read', 'View security audit events'),
+
+  // Phase 1 Administration Permissions
+  perm('admin', 'organization', 'view', 'View organization profile'),
+  perm('admin', 'organization', 'manage', 'Update organization profile'),
+  perm('admin', 'users', 'view', 'View user accounts and sessions'),
+  perm('admin', 'users', 'create', 'Create user accounts'),
+  perm('admin', 'users', 'update', 'Update user accounts, roles, and passwords'),
+  perm('admin', 'users', 'delete', 'Deactivate or revoke user access'),
+  perm('admin', 'roles', 'view', 'View roles and permissions'),
+  perm('admin', 'roles', 'manage', 'Create, update, and assign permissions to roles'),
+  perm('admin', 'employees', 'view', 'View employee profiles'),
+  perm('admin', 'employees', 'manage', 'Create, update, and link employee profiles'),
+  perm('admin', 'settings', 'view', 'View system settings'),
+  perm('admin', 'settings', 'manage', 'Update system settings'),
+  perm('admin', 'document_sequences', 'view', 'View document numbering configurations'),
+  perm('admin', 'document_sequences', 'manage', 'Configure document numbering sequences'),
+  perm('admin', 'audit_logs', 'view', 'View business audit logs'),
+  perm('admin', 'notifications', 'view', 'View administrative notifications'),
 ] as const;
 
 export const INITIAL_ROLES: readonly SeedRoleDef[] = [

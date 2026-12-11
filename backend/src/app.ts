@@ -8,8 +8,17 @@ import { compressionMiddleware } from './middleware/compression.middleware.js';
 import { errorMiddleware } from './middleware/error.middleware.js';
 import { notFoundMiddleware } from './middleware/notFound.middleware.js';
 import { requestLogger } from './middleware/requestLogger.middleware.js';
+import {
+  employeeRoutes,
+  rbacAdminRoutes,
+  userAdminRoutes,
+} from './modules/admin/index.js';
+import { auditLogRoutes } from './modules/audit/index.js';
 import { authRoutes } from './modules/auth/index.js';
+import { documentSequenceRoutes } from './modules/document-sequences/index.js';
 import { healthRoutes } from './modules/health/index.js';
+import { notificationRoutes } from './modules/notifications/index.js';
+import { organizationRoutes, settingsRoutes } from './modules/organization/index.js';
 
 export function createApp() {
   const app = express();
@@ -40,6 +49,14 @@ export function createApp() {
   const apiV1Router = Router();
   apiV1Router.use('/health', healthRoutes);
   apiV1Router.use('/auth', authRoutes);
+  apiV1Router.use('/notifications', notificationRoutes);
+  apiV1Router.use('/admin/organization', organizationRoutes);
+  apiV1Router.use('/admin/settings', settingsRoutes);
+  apiV1Router.use('/admin/users', userAdminRoutes);
+  apiV1Router.use('/admin/employees', employeeRoutes);
+  apiV1Router.use('/admin/document-sequences', documentSequenceRoutes);
+  apiV1Router.use('/admin/audit-logs', auditLogRoutes);
+  apiV1Router.use('/admin', rbacAdminRoutes);
 
   app.use(appConfig.apiPrefix, apiV1Router);
 

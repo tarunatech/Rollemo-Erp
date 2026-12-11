@@ -19,3 +19,29 @@ export const securityEventTypeEnum = pgEnum('security_event_type', [
   'PERMISSION_CHANGED',
   'ACCESS_DENIED',
 ]);
+
+export const employmentStatusEnum = pgEnum('employment_status', [
+  'ACTIVE',
+  'INACTIVE',
+  'ON_LEAVE',
+  'TERMINATED',
+]);
+
+export const settingCategoryEnum = pgEnum('setting_category', [
+  'ORGANIZATION',
+  'OPERATIONAL',
+  'SECURITY',
+  'FINANCIAL',
+]);
+
+export const documentResetCycleEnum = pgEnum('document_reset_cycle', [
+  'FINANCIAL_YEAR',
+  'CALENDAR_YEAR',
+  'NONE',
+]);
+
+export const notificationCategoryEnum = pgEnum('notification_category', [
+  'ADMIN',
+  'SECURITY',
+  'SYSTEM',
+]);
