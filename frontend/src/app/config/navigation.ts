@@ -8,6 +8,7 @@ import {
   Shield,
   ShieldCheck,
   Sliders,
+  Truck,
   UserCog,
   Users,
 } from 'lucide-react';
@@ -43,6 +44,14 @@ export const MODULE_NAVIGATION: readonly ModuleNavItem[] = [
     path: ROUTES.DASHBOARD,
     group: 'Commercial',
     icon: LayoutDashboard,
+  },
+  {
+    id: 'vendors',
+    label: 'Vendors',
+    path: ROUTES.VENDORS,
+    group: 'Supply Chain',
+    icon: Truck,
+    permissions: ['vendors.vendor.view', 'purchase.vendors.read'],
   },
   {
     id: 'organization',

@@ -56,4 +56,8 @@ export const QUERY_KEYS = {
     list: (filters?: Record<string, unknown>) => ['notifications', 'list', filters ?? {}] as const,
     unreadCount: ['notifications', 'unread-count'] as const,
   },
+  vendors: {
+    ...createModuleQueryKeys('vendors'),
+    categories: ['vendors', 'categories'] as const,
+  },
 } as const;

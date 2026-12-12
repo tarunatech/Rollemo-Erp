@@ -15,7 +15,14 @@ export function validateRequest(schemas: ValidationSchemas): RequestHandler {
         req.body = schemas.body.parse(req.body);
       }
       if (schemas.query) {
-        req.query = schemas.query.parse(req.query) as typeof req.query;
+        const parsedQuery = schemas.query.parse(req.query);
+        // Express 5 defines `req.query` as a getter-only property on IncomingMessage.
+        Object.defineProperty(req, 'query', {
+          value: parsedQuery,
+          writable: true,
+          configurable: true,
+          enumerable: true,
+        });
       }
       if (schemas.params) {
         req.params = schemas.params.parse(req.params) as typeof req.params;

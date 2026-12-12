@@ -8,4 +8,6 @@ export * from './organizationSettings.schema.js';
 export * from './documentSequences.schema.js';
 export * from './auditLogs.schema.js';
 export * from './notifications.schema.js';
+export * from './documents.schema.js';
+export * from './vendors.schema.js';
 export * from './relations.js';

@@ -16,9 +16,11 @@ import {
 import { auditLogRoutes } from './modules/audit/index.js';
 import { authRoutes } from './modules/auth/index.js';
 import { documentSequenceRoutes } from './modules/document-sequences/index.js';
+import { documentRoutes } from './modules/documents/index.js';
 import { healthRoutes } from './modules/health/index.js';
 import { notificationRoutes } from './modules/notifications/index.js';
 import { organizationRoutes, settingsRoutes } from './modules/organization/index.js';
+import { vendorRoutes } from './modules/vendors/index.js';
 
 export function createApp() {
   const app = express();
@@ -37,8 +39,16 @@ export function createApp() {
   );
   app.use(compressionMiddleware);
 
-  // Body & cookie parsing with safe payload limits
-  app.use(express.json({ limit: '1mb' }));
+  // Body & cookie parsing with safe payload limits (allow 8mb for base64 document uploads)
+  const defaultJsonParser = express.json({ limit: '1mb' });
+  const uploadJsonParser = express.json({ limit: '8mb' });
+  app.use((req, res, next) => {
+    if (req.method === 'POST' && /\/vendors\/[^/]+\/documents$/.test(req.path)) {
+      uploadJsonParser(req, res, next);
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser(env.COOKIE_SECRET));
 
@@ -57,6 +67,8 @@ export function createApp() {
   apiV1Router.use('/admin/document-sequences', documentSequenceRoutes);
   apiV1Router.use('/admin/audit-logs', auditLogRoutes);
   apiV1Router.use('/admin', rbacAdminRoutes);
+  apiV1Router.use('/documents', documentRoutes);
+  apiV1Router.use('/vendors', vendorRoutes);
 
   app.use(appConfig.apiPrefix, apiV1Router);
 

@@ -17,6 +17,10 @@ import {
   LazySystemSettingsPage,
   LazyUserDetailPage,
   LazyUsersListPage,
+  LazyVendorCreatePage,
+  LazyVendorDetailPage,
+  LazyVendorEditPage,
+  LazyVendorsListPage,
 } from './lazyPages';
 import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute';
 import { ROUTES } from './routes';
@@ -167,6 +171,52 @@ export const router = createBrowserRouter([
               {
                 path: ROUTES.ADMIN_AUDIT_LOGS,
                 element: <LazyAuditLogsPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['vendors.vendor.view', 'purchase.vendors.read']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.VENDORS,
+                element: <LazyVendorsListPage />,
+              },
+              {
+                path: ROUTES.VENDOR_DETAIL,
+                element: <LazyVendorDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['vendors.vendor.create', 'purchase.vendors.create']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.VENDOR_CREATE,
+                element: <LazyVendorCreatePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['vendors.vendor.update', 'purchase.vendors.update']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.VENDOR_EDIT,
+                element: <LazyVendorEditPage />,
               },
             ],
           },

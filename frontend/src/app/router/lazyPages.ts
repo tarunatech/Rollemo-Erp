@@ -55,3 +55,24 @@ export const LazyNotificationsPage = lazy(() =>
     default: m.NotificationsPage,
   })),
 );
+
+export const LazyVendorsListPage = lazy(() =>
+  import('@/modules/vendors/pages/VendorsListPage').then((m) => ({
+    default: m.VendorsListPage,
+  })),
+);
+export const LazyVendorCreatePage = lazy(() =>
+  import('@/modules/vendors/pages/VendorCreatePage').then((m) => ({
+    default: m.VendorCreatePage,
+  })),
+);
+export const LazyVendorDetailPage = lazy(() =>
+  import('@/modules/vendors/pages/VendorDetailPage').then((m) => ({
+    default: m.VendorDetailPage,
+  })),
+);
+export const LazyVendorEditPage = lazy(() =>
+  import('@/modules/vendors/pages/VendorEditPage').then((m) => ({
+    default: m.VendorEditPage,
+  })),
+);

@@ -35,4 +35,26 @@ export const API_ENDPOINTS = {
     DOCUMENT_SEQUENCES: '/admin/document-sequences',
     AUDIT_LOGS: '/admin/audit-logs',
   },
+  DOCUMENTS: {
+    download: (documentId: string) => `/documents/${encodeURIComponent(documentId)}/download`,
+  },
+  VENDORS: {
+    LIST: '/vendors',
+    CATEGORIES: '/vendors/categories',
+    categoryDetail: (id: string) => `/vendors/categories/${encodeURIComponent(id)}`,
+    detail: (id: string) => `/vendors/${encodeURIComponent(id)}`,
+    status: (id: string) => `/vendors/${encodeURIComponent(id)}/status`,
+    contacts: (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/contacts`,
+    contactDetail: (vendorId: string, contactId: string) =>
+      `/vendors/${encodeURIComponent(vendorId)}/contacts/${encodeURIComponent(contactId)}`,
+    addresses: (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/addresses`,
+    addressDetail: (vendorId: string, addressId: string) =>
+      `/vendors/${encodeURIComponent(vendorId)}/addresses/${encodeURIComponent(addressId)}`,
+    bankAccounts: (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/bank-accounts`,
+    bankAccountDetail: (vendorId: string, bankAccountId: string) =>
+      `/vendors/${encodeURIComponent(vendorId)}/bank-accounts/${encodeURIComponent(bankAccountId)}`,
+    documents: (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/documents`,
+    documentDetail: (vendorId: string, documentId: string) =>
+      `/vendors/${encodeURIComponent(vendorId)}/documents/${encodeURIComponent(documentId)}`,
+  },
 } as const;
