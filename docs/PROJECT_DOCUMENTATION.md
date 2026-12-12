@@ -162,3 +162,5 @@ Rollamo Engineering ERP is an internal Manufacturing Resource Planning & Enterpr
 - [API Documentation](API_DOCUMENTATION.md)
 - [Architecture & Database Operations](ARCHITECTURE.md)
 - [Initial Super Admin CLI Bootstrap](AUTH_BOOTSTRAP.md)
+- [Vendor Management Module](VENDOR_MANAGEMENT.md)
+- [Vendor Module Implementation Audit](VENDOR_MODULE_IMPLEMENTATION_AUDIT.md)

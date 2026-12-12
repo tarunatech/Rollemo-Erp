@@ -45,3 +45,33 @@ export const notificationCategoryEnum = pgEnum('notification_category', [
   'SECURITY',
   'SYSTEM',
 ]);
+
+export const vendorStatusEnum = pgEnum('vendor_status', ['ACTIVE', 'INACTIVE']);
+
+export const vendorTypeEnum = pgEnum('vendor_type', [
+  'MANUFACTURER',
+  'DISTRIBUTOR',
+  'SERVICE_PROVIDER',
+  'JOB_WORK',
+  'TRADER',
+  'OTHER',
+]);
+
+export const vendorAddressTypeEnum = pgEnum('vendor_address_type', [
+  'REGISTERED',
+  'BILLING',
+  'OFFICE',
+  'OTHER',
+]);
+
+export const msmeCategoryEnum = pgEnum('msme_category', ['MICRO', 'SMALL', 'MEDIUM']);
+
+export const paymentMethodEnum = pgEnum('payment_method', [
+  'NEFT',
+  'RTGS',
+  'IMPS',
+  'CHEQUE',
+  'UPI',
+  'WIRE',
+  'OTHER',
+]);

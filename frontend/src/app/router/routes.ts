@@ -15,4 +15,10 @@ export const ROUTES = {
   ADMIN_DOCUMENT_SEQUENCES: '/admin/document-sequences',
   ADMIN_AUDIT_LOGS: '/admin/audit-logs',
   ADMIN_NOTIFICATIONS: '/admin/notifications',
+  VENDORS: '/vendors',
+  VENDOR_CREATE: '/vendors/new',
+  VENDOR_DETAIL: '/vendors/:vendorId',
+  vendorDetail: (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}`,
+  VENDOR_EDIT: '/vendors/:vendorId/edit',
+  vendorEdit: (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/edit`,
 } as const;
