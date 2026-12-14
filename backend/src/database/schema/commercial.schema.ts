@@ -178,6 +178,7 @@ export const rfqItems = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    unique('rfq_items_id_rfq_uq').on(table.id, table.rfqId),
     unique('rfq_items_rfq_line_uq').on(table.rfqId, table.lineNumber),
     check('rfq_items_line_number_chk', sql`${table.lineNumber} >= 1`),
     check('rfq_items_quantity_pos_chk', sql`${table.quantity} > 0`),

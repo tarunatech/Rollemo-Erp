@@ -18,10 +18,14 @@ import { authRoutes } from './modules/auth/index.js';
 import { customerRoutes } from './modules/customers/index.js';
 import { documentRoutes } from './modules/documents/index.js';
 import { documentSequenceRoutes } from './modules/document-sequences/index.js';
+import { engineeringRoutes } from './modules/engineering/index.js';
+import { costingRoutes } from './modules/costing/index.js';
 import { enquiryRoutes } from './modules/enquiries/index.js';
 import { healthRoutes } from './modules/health/index.js';
 import { notificationRoutes } from './modules/notifications/index.js';
 import { organizationRoutes, settingsRoutes } from './modules/organization/index.js';
+import { quotationRoutes } from './modules/quotations/index.js';
+import { rfqRoutes } from './modules/rfqs/index.js';
 import { vendorRoutes } from './modules/vendors/index.js';
 
 export function createApp() {
@@ -64,6 +68,10 @@ export function createApp() {
   apiV1Router.use('/customers', customerRoutes);
   apiV1Router.use('/documents', documentRoutes);
   apiV1Router.use('/enquiries', enquiryRoutes);
+  apiV1Router.use('/rfqs', rfqRoutes);
+  apiV1Router.use('/engineering', engineeringRoutes);
+  apiV1Router.use('/costing', costingRoutes);
+  apiV1Router.use('/quotations', quotationRoutes);
   apiV1Router.use('/notifications', notificationRoutes);
   apiV1Router.use('/admin/organization', organizationRoutes);
   apiV1Router.use('/admin/settings', settingsRoutes);

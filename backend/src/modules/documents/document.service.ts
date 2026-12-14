@@ -124,7 +124,10 @@ export function createDocumentService(deps: DocumentServiceDependencies = {}) {
     if (!resolved) {
       throw ApiError.notFound('Target business record not found');
     }
-    if (ownerCtx.purpose === 'UPLOAD' && !resolved.isUploadAllowed) {
+    if (
+      (ownerCtx.purpose === 'UPLOAD' || ownerCtx.purpose === 'DRAWING_REVISION_UPLOAD') &&
+      !resolved.isUploadAllowed
+    ) {
       throw ApiError.conflict(
         resolved.uploadBlockedReason ??
           'Target business record cannot accept new uploads in its current lifecycle state',
@@ -139,15 +142,53 @@ export function createDocumentService(deps: DocumentServiceDependencies = {}) {
     },
 
     async verifyOwnerBeforeUpload(ownerCtx: DocumentOwnerContext): Promise<ResolvedDocumentOwner> {
-      return requireVerifiedOwner({ ...ownerCtx, purpose: 'UPLOAD' });
+      return requireVerifiedOwner({
+        ...ownerCtx,
+        purpose: ownerCtx.purpose ?? 'UPLOAD',
+      });
     },
 
-    async persistUploadedDocument(
+    async compensateAbortedUpload(uploaded: StreamedUploadResult): Promise<void> {
+      const storage = resolveProviderByName(uploaded.storageProvider);
+      await runTx(async (compTx) => {
+        const compLockAcquired = await docRepo.tryAcquireObjectAdvisoryLock(
+          uploaded.storageKey,
+          compTx,
+        );
+        if (!compLockAcquired) {
+          return;
+        }
+        const referencedInDb = await docRepo.existsByStorageKey(uploaded.storageKey, compTx);
+        if (referencedInDb) {
+          return;
+        }
+        const removed = await storage.deleteObject(uploaded.storageKey);
+        const stillExists = removed ? false : await storage.exists(uploaded.storageKey);
+        if (!stillExists) {
+          await storage.removePendingMarker(uploaded.storageKey).catch(() => {});
+        }
+      });
+    },
+
+    async persistUploadedDocumentWithTx<T = PublicDocumentMetadata>(
       ownerCtx: DocumentOwnerContext,
       uploaded: StreamedUploadResult,
       actor: ActorContext,
-    ): Promise<PublicDocumentMetadata> {
+      hooks: {
+        beforeCreate?: (
+          tx: DatabaseTransaction,
+          resolvedOwner: ResolvedDocumentOwner,
+        ) => Promise<void>;
+        afterCreate?: (
+          tx: DatabaseTransaction,
+          metadata: PublicDocumentMetadata,
+          resolvedOwner: ResolvedDocumentOwner,
+        ) => Promise<T>;
+      } = {},
+    ): Promise<T> {
       const storage = resolveProviderByName(uploaded.storageProvider);
+      const effectivePurpose =
+        ownerCtx.purpose === 'DRAWING_REVISION_UPLOAD' ? 'DRAWING_REVISION_UPLOAD' : 'UPLOAD';
 
       try {
         const persisted = await runTx(async (tx) => {
@@ -173,7 +214,14 @@ export function createDocumentService(deps: DocumentServiceDependencies = {}) {
             );
           }
 
-          const resolvedOwner = await requireVerifiedOwner({ ...ownerCtx, purpose: 'UPLOAD' }, tx);
+          const resolvedOwner = await requireVerifiedOwner(
+            { ...ownerCtx, purpose: effectivePurpose },
+            tx,
+          );
+
+          if (hooks.beforeCreate) {
+            await hooks.beforeCreate(tx, resolvedOwner);
+          }
 
           const { document, link } = await docRepo.createAndLink(
             {
@@ -241,11 +289,15 @@ export function createDocumentService(deps: DocumentServiceDependencies = {}) {
             tx,
           );
 
-          return toPublicDocumentMetadata(
+          const metadata = toPublicDocumentMetadata(
             document,
             resolvedOwner.ownerType,
             resolvedOwner.ownerId,
           );
+          if (hooks.afterCreate) {
+            return hooks.afterCreate(tx, metadata, resolvedOwner);
+          }
+          return metadata as unknown as T;
         });
 
         await storage.removePendingMarker(uploaded.storageKey).catch((markerErr) => {
@@ -261,9 +313,6 @@ export function createDocumentService(deps: DocumentServiceDependencies = {}) {
 
         return persisted;
       } catch (err) {
-        // Compensating action runs in a separate transaction holding the exclusive per-object
-        // advisory lock so uncertain commit outcomes, concurrent commits, and DB outages
-        // cannot trigger uncoordinated deletion of a committed binary.
         let compensationOutcome:
           | 'deleted'
           | 'already_absent'
@@ -341,6 +390,14 @@ export function createDocumentService(deps: DocumentServiceDependencies = {}) {
         }
         throw err;
       }
+    },
+
+    async persistUploadedDocument(
+      ownerCtx: DocumentOwnerContext,
+      uploaded: StreamedUploadResult,
+      actor: ActorContext,
+    ): Promise<PublicDocumentMetadata> {
+      return this.persistUploadedDocumentWithTx(ownerCtx, uploaded, actor);
     },
 
     async listDocumentsForOwner(
@@ -597,6 +654,20 @@ export function createDocumentService(deps: DocumentServiceDependencies = {}) {
         if (linkCount > 1) {
           throw ApiError.conflict(
             'Document is linked to multiple business records and cannot be deleted from a single entity',
+          );
+        }
+
+        const hasEngRef = await docRepo.hasEngineeringRevisionReference?.(documentId, tx);
+        if (hasEngRef) {
+          throw ApiError.conflict(
+            'Document is referenced by an engineering drawing revision or DFM review and cannot be deleted',
+          );
+        }
+
+        const hasQuotationRef = await docRepo.hasQuotationDocumentReference?.(documentId, tx);
+        if (hasQuotationRef) {
+          throw ApiError.conflict(
+            'Document is attached to a quotation record and cannot be deleted',
           );
         }
 

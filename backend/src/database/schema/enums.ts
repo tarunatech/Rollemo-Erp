@@ -156,3 +156,191 @@ export const followUpStatusEnum = pgEnum("follow_up_status", [
   "COMPLETED",
   "CANCELLED",
 ]);
+
+export const dfmReviewStatusEnum = pgEnum("dfm_review_status", [
+  "DRAFT",
+  "IN_REVIEW",
+  "CLARIFICATION_REQUIRED",
+  "SUBMITTED_FOR_APPROVAL",
+  "APPROVED",
+  "REJECTED",
+  "CANCELLED",
+  "SUPERSEDED",
+]);
+
+export const dfmFeasibilityOutcomeEnum = pgEnum("dfm_feasibility_outcome", [
+  "FEASIBLE",
+  "FEASIBLE_WITH_CONDITIONS",
+  "NOT_FEASIBLE",
+]);
+
+export const dfmRiskLevelEnum = pgEnum("dfm_risk_level", [
+  "LOW",
+  "MEDIUM",
+  "HIGH",
+]);
+
+export const drawingRevisionStatusEnum = pgEnum("drawing_revision_status", [
+  "ACTIVE",
+  "SUPERSEDED",
+  "VOIDED",
+]);
+
+export const drawingTypeEnum = pgEnum("drawing_type", [
+  "2D_PDF",
+  "2D_CAD",
+  "3D_STEP",
+  "SPEC_SHEET",
+  "OTHER",
+]);
+
+export const dfmObservationCategoryEnum = pgEnum("dfm_observation_category", [
+  "TOLERANCE",
+  "MATERIAL",
+  "TOOLING",
+  "MACHINE_CAPABILITY",
+  "SURFACE_FINISH",
+  "CLARIFICATION",
+  "GENERAL",
+]);
+
+export const dfmObservationSeverityEnum = pgEnum("dfm_observation_severity", [
+  "INFO",
+  "MINOR",
+  "MAJOR",
+  "CRITICAL",
+]);
+
+export const dfmObservationResolutionStatusEnum = pgEnum(
+  "dfm_observation_resolution_status",
+  ["OPEN", "ADDRESSED", "WAIVED", "CLOSED"],
+);
+
+export const costingStatusEnum = pgEnum("costing_status", [
+  "DRAFT",
+  "SUBMITTED_FOR_APPROVAL",
+  "APPROVED",
+  "REJECTED",
+  "CANCELLED",
+  "SUPERSEDED",
+]);
+
+export const costingPricingMethodEnum = pgEnum("costing_pricing_method", [
+  "MARKUP_ON_COST",
+  "GROSS_MARGIN_ON_PRICE",
+]);
+
+export const costingRoundingModeEnum = pgEnum("costing_rounding_mode", [
+  "HALF_UP",
+]);
+
+export const costingMaterialInputBasisEnum = pgEnum("costing_material_input_basis", [
+  "GROSS_AND_NET_WEIGHT",
+  "NET_WEIGHT_AND_SCRAP_PCT",
+]);
+
+export const costingProcessCategoryEnum = pgEnum("costing_process_category", [
+  "DIE_CASTING",
+  "MACHINING",
+  "DRILLING",
+  "GRINDING",
+  "SURFACE_TREATMENT",
+  "HEAT_TREATMENT",
+  "STAMPING",
+  "EDM",
+  "WIRE_CUT",
+  "SUBCONTRACTING",
+  "OTHER",
+]);
+
+export const costingLabourBasisEnum = pgEnum("costing_labour_basis", [
+  "CYCLE_BASED",
+  "DIRECT_HOURS",
+]);
+
+export const costingChargeDomainEnum = pgEnum("costing_charge_domain", [
+  "TOOLING",
+  "DIE_MOULD",
+  "FIXTURE",
+  "JIG",
+  "DEVELOPMENT_NRE",
+  "INDIRECT_LABOUR",
+  "FACTORY_OVERHEAD",
+  "UTILITIES",
+  "PACKING",
+  "INSPECTION_TESTING",
+  "FREIGHT",
+  "OTHER",
+]);
+
+export const costingChargeAllocationTypeEnum = pgEnum(
+  "costing_charge_allocation_type",
+  [
+    "ONE_TIME",
+    "AMORTIZED",
+    "FIXED_PER_UNIT",
+    "FIXED_PER_BATCH",
+    "PERCENT_OF_MFG_COST",
+    "PERCENT_OF_CONVERSION",
+  ],
+);
+
+export const quotationStatusEnum = pgEnum("quotation_status", [
+  "DRAFT",
+  "SUBMITTED_FOR_APPROVAL",
+  "APPROVED",
+  "REJECTED",
+  "ISSUED",
+  "SENT",
+  "ACCEPTED",
+  "EXPIRED",
+  "CANCELLED",
+  "SUPERSEDED",
+]);
+
+export const quotationTaxRegimeEnum = pgEnum("quotation_tax_regime", [
+  "GST",
+  "VAT",
+  "NONE",
+]);
+
+export const quotationGstSupplyTypeEnum = pgEnum("quotation_gst_supply_type", [
+  "INTRA_STATE",
+  "INTER_STATE",
+  "EXPORT_ZERO_RATED",
+  "EXEMPT",
+]);
+
+export const quotationDiscountTypeEnum = pgEnum("quotation_discount_type", [
+  "NONE",
+  "PERCENTAGE",
+  "FIXED_AMOUNT",
+]);
+
+export const quotationTermCategoryEnum = pgEnum("quotation_term_category", [
+  "PAYMENT",
+  "DELIVERY",
+  "WARRANTY",
+  "PACKING",
+  "INSPECTION",
+  "FREIGHT",
+  "VALIDITY",
+  "TAX_STATUTORY",
+  "GENERAL",
+]);
+
+export const quotationDocumentKindEnum = pgEnum("quotation_document_kind", [
+  "QUOTATION_PDF",
+  "COMMERCIAL_ANNEXURE",
+]);
+
+export const quotationChargeCategoryEnum = pgEnum("quotation_charge_category", [
+  "TOOLING",
+  "OTHER",
+]);
+
+export const quotationTaxTreatmentEnum = pgEnum("quotation_tax_treatment", [
+  "TAXABLE",
+  "EXEMPT",
+  "EXPORT_ZERO_RATED",
+]);

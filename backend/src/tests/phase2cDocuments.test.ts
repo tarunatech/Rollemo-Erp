@@ -1018,13 +1018,32 @@ describe('Phase 2C.2-2C.5 Streaming Upload, Content Validation, Ownership, Downl
     const harness = createInMemoryDocumentHarness(storage);
     const app = harness.buildApp(() => fullDocUser);
 
-    const server = http.createServer(app);
+    let markServerHandled!: () => void;
+    const serverHandledPromise = new Promise<void>((resolve) => {
+      markServerHandled = resolve;
+    });
+    const trackedApp = express();
+    trackedApp.use((_req, res, next) => {
+      const origEnd = res.end.bind(res);
+      res.end = ((...args: Parameters<typeof res.end>) => {
+        try {
+          return origEnd(...args);
+        } finally {
+          markServerHandled();
+        }
+      }) as typeof res.end;
+      next();
+    });
+    trackedApp.use(app);
+
+    const server = http.createServer(trackedApp);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
     const { port } = server.address() as { port: number };
 
     try {
       const boundary = '----AbortBoundary1234';
-      await new Promise<void>((resolve) => {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Timed out waiting for mid-upload abort')), 5000);
         const clientReq = http.request(
           {
             hostname: '127.0.0.1',
@@ -1033,16 +1052,28 @@ describe('Phase 2C.2-2C.5 Streaming Upload, Content Validation, Ownership, Downl
             method: 'POST',
             headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
           },
-          () => resolve(),
+          () => {},
         );
-        clientReq.on('error', () => resolve());
+        clientReq.on('error', () => {});
         clientReq.write(
           `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="aborted.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\npartial`,
         );
-        setTimeout(() => {
+
+        void (async () => {
+          const deadline = Date.now() + 2000;
+          while (Date.now() < deadline) {
+            const entries = await fs.promises.readdir(path.join(root, '.tmp')).catch(() => []);
+            if (entries.length > 0) break;
+            await new Promise((r) => setTimeout(r, 10));
+          }
           clientReq.destroy();
-          setTimeout(resolve, 100);
-        }, 30);
+          await serverHandledPromise;
+          clearTimeout(timeout);
+          resolve();
+        })().catch((err) => {
+          clearTimeout(timeout);
+          reject(err);
+        });
       });
 
       assert.equal(harness.docs.length, 0);
@@ -1894,6 +1925,320 @@ describe('Phase 2C.7 Security & Integrity Hardening', () => {
     const delHist = await rawHttpRequest(app, 'DELETE', `/api/v1/documents/enquiries/${ENQ_A_ID}/${docId}`);
     assert.equal(delHist.status, 200);
     assert.equal(delHist.json().data.isActive, false);
+  });
+
+  it('rejects RFQ_ITEM uploads when the item itself is CANCELLED even if parent RFQ is active, while keeping active items uploadable', async () => {
+    const mockSelectRows: Array<Array<Record<string, unknown>>> = [
+      // 1. Active item under active RFQ -> upload allowed
+      [
+        {
+          id: RFQ_ITEM_A_ID,
+          rfqId: RFQ_A_ID,
+          itemStatus: 'PENDING_REVIEW',
+          customerId: CUST_A_ID,
+          enquiryId: ENQ_A_ID,
+          rfqStatus: 'UNDER_REVIEW',
+        },
+      ],
+      // 2. Cancelled item under active RFQ -> upload blocked
+      [
+        {
+          id: RFQ_ITEM_A_ID,
+          rfqId: RFQ_A_ID,
+          itemStatus: 'CANCELLED',
+          customerId: CUST_A_ID,
+          enquiryId: ENQ_A_ID,
+          rfqStatus: 'UNDER_REVIEW',
+        },
+      ],
+      // 3. Active item under terminal parent RFQ -> upload blocked
+      [
+        {
+          id: RFQ_ITEM_A_ID,
+          rfqId: RFQ_A_ID,
+          itemStatus: 'PENDING_REVIEW',
+          customerId: CUST_A_ID,
+          enquiryId: ENQ_A_ID,
+          rfqStatus: 'CLOSED',
+        },
+      ],
+    ];
+    let idx = 0;
+    const mockDb = {
+      select() {
+        return {
+          from() {
+            const chain = {
+              innerJoin() {
+                return chain;
+              },
+              where() {
+                return {
+                  limit: async () => mockSelectRows[idx++] ?? [],
+                };
+              },
+            };
+            return chain;
+          },
+        };
+      },
+    };
+    const registry = createCommercialOwnershipRegistry(() => mockDb as never);
+
+    const activeItemResolved = await registry.resolveAndVerifyOwner({
+      ownerType: 'RFQ_ITEM',
+      ownerId: RFQ_ITEM_A_ID,
+    });
+    assert.equal(activeItemResolved?.isUploadAllowed, true);
+    assert.equal(activeItemResolved?.uploadBlockedReason, null);
+
+    const cancelledItemResolved = await registry.resolveAndVerifyOwner({
+      ownerType: 'RFQ_ITEM',
+      ownerId: RFQ_ITEM_A_ID,
+    });
+    assert.equal(cancelledItemResolved?.isUploadAllowed, false);
+    assert.match(cancelledItemResolved?.uploadBlockedReason ?? '', /cancelled rfq item/i);
+
+    const closedParentResolved = await registry.resolveAndVerifyOwner({
+      ownerType: 'RFQ_ITEM',
+      ownerId: RFQ_ITEM_A_ID,
+    });
+    assert.equal(closedParentResolved?.isUploadAllowed, false);
+    assert.match(closedParentResolved?.uploadBlockedReason ?? '', /parent RFQ is CLOSED/i);
+
+    // Verify HTTP layer returns 409 when uploading to cancelled RFQ item under active parent RFQ
+    const root = await makeTempStorageDir('rollamo-rfq-item-cancel-');
+    const storage = new LocalStorageProvider({ storageRoot: root, skipRootPolicyValidation: true });
+    const harness = createInMemoryDocumentHarness(storage);
+    const app = harness.buildApp(() => fullDocUser);
+
+    harness.setOwnerUploadBlocked(
+      `RFQ_ITEM:${RFQ_ITEM_A_ID}`,
+      'Cannot upload documents to a cancelled RFQ item',
+    );
+    const blockedMp = buildMultipartBody([
+      {
+        kind: 'file',
+        fieldName: 'file',
+        filename: 'drawing.pdf',
+        contentType: 'application/pdf',
+        content: buildPdfFixture(),
+      },
+    ]);
+    const uploadRes = await rawHttpRequest(app, 'POST', `/api/v1/documents/rfq-items/${RFQ_ITEM_A_ID}`, {
+      headers: { 'Content-Type': `multipart/form-data; boundary=${blockedMp.boundary}` },
+      body: blockedMp.body,
+    });
+    assert.equal(uploadRes.status, 409);
+  });
+
+  it('Phase 2E/3.2: blocks ordinary RFQ/RFQ_ITEM uploads on downstream-reserved states and blocks deleting engineering-referenced documents', async () => {
+    const mockSelectRows: Array<Array<Record<string, unknown>>> = [
+      [{ id: RFQ_A_ID, customerId: CUST_A_ID, enquiryId: ENQ_A_ID, status: 'COSTING_READY' }],
+      [{ id: RFQ_A_ID, customerId: CUST_A_ID, enquiryId: ENQ_A_ID, status: 'QUOTED' }],
+      [
+        {
+          id: RFQ_ITEM_A_ID,
+          rfqId: RFQ_A_ID,
+          itemStatus: 'PENDING_REVIEW',
+          customerId: CUST_A_ID,
+          enquiryId: ENQ_A_ID,
+          rfqStatus: 'COSTING_READY',
+        },
+      ],
+      [
+        {
+          id: RFQ_ITEM_A_ID,
+          rfqId: RFQ_A_ID,
+          itemStatus: 'DFM_APPROVED',
+          customerId: CUST_A_ID,
+          enquiryId: ENQ_A_ID,
+          rfqStatus: 'FEASIBILITY_PENDING',
+        },
+      ],
+      [
+        {
+          id: RFQ_ITEM_A_ID,
+          rfqId: RFQ_A_ID,
+          itemStatus: 'DFM_APPROVED',
+          customerId: CUST_A_ID,
+          enquiryId: ENQ_A_ID,
+          rfqStatus: 'COSTING_READY',
+        },
+      ],
+      [
+        {
+          id: RFQ_ITEM_A_ID,
+          rfqId: RFQ_A_ID,
+          itemStatus: 'QUOTED',
+          customerId: CUST_A_ID,
+          enquiryId: ENQ_A_ID,
+          rfqStatus: 'QUOTED',
+        },
+      ],
+    ];
+    let idx = 0;
+    const mockDb = {
+      select() {
+        return {
+          from() {
+            const chain = {
+              innerJoin() {
+                return chain;
+              },
+              where() {
+                return {
+                  limit: async () => mockSelectRows[idx++] ?? [],
+                };
+              },
+            };
+            return chain;
+          },
+        };
+      },
+    };
+    const registry = createCommercialOwnershipRegistry(() => mockDb as never);
+
+    assert.equal(
+      (await registry.resolveAndVerifyOwner({ ownerType: 'RFQ', ownerId: RFQ_A_ID, purpose: 'UPLOAD' }))
+        ?.isUploadAllowed,
+      false,
+    );
+    assert.equal(
+      (await registry.resolveAndVerifyOwner({ ownerType: 'RFQ', ownerId: RFQ_A_ID, purpose: 'UPLOAD' }))
+        ?.isUploadAllowed,
+      false,
+    );
+    assert.equal(
+      (
+        await registry.resolveAndVerifyOwner({
+          ownerType: 'RFQ_ITEM',
+          ownerId: RFQ_ITEM_A_ID,
+          purpose: 'UPLOAD',
+        })
+      )?.isUploadAllowed,
+      false,
+    );
+    assert.equal(
+      (
+        await registry.resolveAndVerifyOwner({
+          ownerType: 'RFQ_ITEM',
+          ownerId: RFQ_ITEM_A_ID,
+          purpose: 'UPLOAD',
+        })
+      )?.isUploadAllowed,
+      false,
+    );
+    // Controlled DRAWING_REVISION_UPLOAD allowed for COSTING_READY/DFM_APPROVED, blocked when QUOTED
+    assert.equal(
+      (
+        await registry.resolveAndVerifyOwner({
+          ownerType: 'RFQ_ITEM',
+          ownerId: RFQ_ITEM_A_ID,
+          purpose: 'DRAWING_REVISION_UPLOAD',
+        })
+      )?.isUploadAllowed,
+      true,
+    );
+    assert.equal(
+      (
+        await registry.resolveAndVerifyOwner({
+          ownerType: 'RFQ_ITEM',
+          ownerId: RFQ_ITEM_A_ID,
+          purpose: 'DRAWING_REVISION_UPLOAD',
+        })
+      )?.isUploadAllowed,
+      false,
+    );
+
+    // Deleting a document referenced by an engineering drawing revision returns 409 Conflict
+    const root = await makeTempStorageDir('rollamo-eng-ref-retention-');
+    const storage = new LocalStorageProvider({ storageRoot: root, skipRootPolicyValidation: true });
+    const harness = createInMemoryDocumentHarness(storage);
+    const originalRepoRef = harness.docRepo;
+    const svc = createDocumentService({
+      docRepo: {
+        ...originalRepoRef,
+        findActiveByOwnerAndDocumentId: async () => ({
+          id: 'd0000000-0000-4000-8000-000000000001',
+          originalFilename: 'rev1.pdf',
+          storageProvider: 'local',
+          storageKey: 'ab/d0000000-0000-4000-8000-000000000001',
+          mimeType: 'application/pdf',
+          fileSizeBytes: 100,
+          sha256Checksum: 'a'.repeat(64),
+          uploadedBy: USER_ID,
+          uploadedAt: new Date(),
+          isActive: true,
+          deletedAt: null,
+          deletedBy: null,
+        }),
+        findByIdForUpdate: async () => ({
+          id: 'd0000000-0000-4000-8000-000000000001',
+          originalFilename: 'rev1.pdf',
+          storageProvider: 'local',
+          storageKey: 'ab/d0000000-0000-4000-8000-000000000001',
+          mimeType: 'application/pdf',
+          fileSizeBytes: 100,
+          sha256Checksum: 'a'.repeat(64),
+          uploadedBy: USER_ID,
+          uploadedAt: new Date(),
+          isActive: true,
+          deletedAt: null,
+          deletedBy: null,
+        }),
+        countLinksForDocument: async () => 1,
+        hasEngineeringRevisionReference: async () => true,
+      },
+      ownershipRegistry: createCommercialOwnershipRegistry(undefined, {
+        RFQ_ITEM: {
+          ownerType: 'RFQ_ITEM',
+          async resolveAndVerify() {
+            return {
+              ownerType: 'RFQ_ITEM',
+              ownerId: RFQ_ITEM_A_ID,
+              customerId: CUST_A_ID,
+              enquiryId: ENQ_A_ID,
+              rfqId: RFQ_A_ID,
+              isUploadAllowed: true,
+              uploadBlockedReason: null,
+            };
+          },
+        },
+      }),
+      defaultStorageProvider: storage,
+      auditService: {
+        record: async () => ({
+          id: 'audit-1',
+          actorUserId: USER_ID,
+          actorEmail: null,
+          action: 'X',
+          module: 'documents',
+          entityType: 'document',
+          entityId: null,
+          previousValues: null,
+          updatedValues: null,
+          metadata: {},
+          ipAddress: null,
+          userAgent: null,
+          createdAt: new Date(),
+        }),
+      },
+      runInTransaction: async (fn) => fn({} as never),
+    });
+
+    await assert.rejects(
+      () =>
+        svc.softDeleteDocument(
+          { ownerType: 'RFQ_ITEM', ownerId: RFQ_ITEM_A_ID },
+          'd0000000-0000-4000-8000-000000000001',
+          { userId: USER_ID, ipAddress: null, userAgent: null },
+        ),
+      (err: unknown) =>
+        typeof err === 'object' &&
+        err !== null &&
+        (err as { statusCode?: number }).statusCode === 409,
+    );
   });
 });
 

@@ -13,12 +13,15 @@ export interface StreamedUploadResult {
   sha256Checksum: string;
   storageProvider: StorageProviderName;
   storageKey: string;
+  metadataFields?: Record<string, string>;
 }
 
 export interface StreamUploadOptions {
   maxFileSizeBytes: number;
   storageProvider: StorageProvider;
   maxFiles?: number;
+  allowedMetadataFields?: readonly string[];
+  maxMetadataFieldSizeBytes?: number;
 }
 
 /**
@@ -36,6 +39,10 @@ export async function receiveAndStoreMultipartUpload(
   }
 
   const maxFiles = options.maxFiles ?? 1;
+  const allowedFieldSet = options.allowedMetadataFields
+    ? new Set(options.allowedMetadataFields)
+    : null;
+  const maxFieldCount = allowedFieldSet ? allowedFieldSet.size : 0;
   const tempHandle = await options.storageProvider.createTempFile();
   let committed = false;
 
@@ -45,6 +52,7 @@ export async function receiveAndStoreMultipartUpload(
       claimedMimeType: string | null;
       fileSizeBytes: number;
       sha256Checksum: string;
+      metadataFields: Record<string, string>;
     }>((resolve, reject) => {
       let settled = false;
       let fileSeen = false;
@@ -54,6 +62,7 @@ export async function receiveAndStoreMultipartUpload(
       const hash = crypto.createHash('sha256');
       let rawFilename = '';
       let claimedMimeType: string | null = null;
+      const metadataFields: Record<string, string> = {};
 
       let busboy: Busboy.Busboy;
       try {
@@ -61,7 +70,9 @@ export async function receiveAndStoreMultipartUpload(
           headers: req.headers,
           limits: {
             files: maxFiles,
-            fields: 0,
+            fields: maxFieldCount,
+            fieldNameSize: 64,
+            fieldSize: options.maxMetadataFieldSizeBytes ?? 4096,
             fileSize: options.maxFileSizeBytes,
           },
         });
@@ -107,8 +118,20 @@ export async function receiveAndStoreMultipartUpload(
         failOnce(err);
       });
 
-      busboy.on('field', (fieldName) => {
-        failOnce(ApiError.badRequest(`Unexpected multipart field "${fieldName}"`));
+      busboy.on('field', (fieldName, value, info) => {
+        if (!allowedFieldSet || !allowedFieldSet.has(fieldName)) {
+          failOnce(ApiError.badRequest(`Unexpected multipart field "${fieldName}"`));
+          return;
+        }
+        if (info.valueTruncated) {
+          failOnce(ApiError.badRequest(`Multipart field "${fieldName}" exceeds maximum length`));
+          return;
+        }
+        if (Object.prototype.hasOwnProperty.call(metadataFields, fieldName)) {
+          failOnce(ApiError.badRequest(`Duplicate multipart field "${fieldName}"`));
+          return;
+        }
+        metadataFields[fieldName] = value;
       });
 
       busboy.on('fieldsLimit', () => {
@@ -191,6 +214,7 @@ export async function receiveAndStoreMultipartUpload(
               claimedMimeType,
               fileSizeBytes,
               sha256Checksum: hash.digest('hex'),
+              metadataFields,
             });
           })
           .catch((err) => failOnce(err instanceof Error ? err : new Error('Failed flushing upload')));
@@ -228,6 +252,7 @@ export async function receiveAndStoreMultipartUpload(
       sha256Checksum: parsedFile.sha256Checksum,
       storageProvider: options.storageProvider.providerName,
       storageKey,
+      ...(allowedFieldSet ? { metadataFields: parsedFile.metadataFields } : {}),
     };
   } finally {
     if (!committed) {
