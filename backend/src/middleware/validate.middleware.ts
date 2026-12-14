@@ -16,12 +16,12 @@ export function validateRequest(schemas: ValidationSchemas): RequestHandler {
       }
       if (schemas.query) {
         const parsedQuery = schemas.query.parse(req.query);
-        // Express 5 defines `req.query` as a getter-only property on IncomingMessage.
+        // Express 5 defines `req.query` as a getter on IncomingMessage; shadow it safely on this request.
         Object.defineProperty(req, 'query', {
           value: parsedQuery,
           writable: true,
-          configurable: true,
           enumerable: true,
+          configurable: true,
         });
       }
       if (schemas.params) {

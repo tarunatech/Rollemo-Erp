@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { resolveAndValidateStorageRoot } from '../modules/documents/storage/storagePath.js';
 
 const PLACEHOLDER_SECRET_PATTERNS = [
   'change_me',
@@ -170,9 +171,9 @@ const runtimeEnvSchema = z
       .transform((v) => (v === undefined ? undefined : v === 'true')),
     COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
 
-    MAX_FILE_SIZE: z.coerce.number().int().positive().default(10_485_760),
+    MAX_FILE_SIZE: z.coerce.number().int().positive().max(104_857_600).default(10_485_760),
     STORAGE_TYPE: z.enum(['local', 's3']).default('local'),
-    UPLOAD_DIR: z.string().default('uploads'),
+    UPLOAD_DIR: z.string().trim().optional(),
 
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   })
@@ -260,6 +261,20 @@ const runtimeEnvSchema = z
       });
     }
 
+    try {
+      resolveAndValidateStorageRoot(data.UPLOAD_DIR, {
+        nodeEnv: data.NODE_ENV,
+        explicitUploadDirProvided:
+          typeof data.UPLOAD_DIR === 'string' && data.UPLOAD_DIR.trim().length > 0,
+      });
+    } catch (err) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['UPLOAD_DIR'],
+        message: err instanceof Error ? err.message : 'Invalid UPLOAD_DIR configuration',
+      });
+    }
+
     const rawOrigins = data.CORS_ORIGINS ?? (isProd ? '' : 'http://localhost:5173');
     const origins = rawOrigins
       .split(',')
@@ -288,11 +303,12 @@ const runtimeEnvSchema = z
 export interface Env
   extends Omit<
     z.infer<typeof runtimeEnvSchema>,
-    'CORS_ORIGINS' | 'DB_SSL_MODE' | 'COOKIE_SECURE'
+    'CORS_ORIGINS' | 'DB_SSL_MODE' | 'COOKIE_SECURE' | 'UPLOAD_DIR'
   > {
   CORS_ORIGINS: readonly string[];
   DB_SSL_MODE: 'disable' | 'verify-full';
   COOKIE_SECURE: boolean;
+  UPLOAD_DIR: string;
 }
 
 export function parseEnv(rawEnv: NodeJS.ProcessEnv): Env {
@@ -314,12 +330,18 @@ export function parseEnv(rawEnv: NodeJS.ProcessEnv): Env {
     .filter(Boolean);
 
   const resolvedCookieSecure = data.COOKIE_SECURE ?? data.NODE_ENV === 'production';
+  const resolvedUploadDir = resolveAndValidateStorageRoot(data.UPLOAD_DIR, {
+    nodeEnv: data.NODE_ENV,
+    explicitUploadDirProvided:
+      typeof data.UPLOAD_DIR === 'string' && data.UPLOAD_DIR.trim().length > 0,
+  });
 
   return {
     ...data,
     CORS_ORIGINS: resolvedOrigins,
     DB_SSL_MODE: resolvedSslMode,
     COOKIE_SECURE: resolvedCookieSecure,
+    UPLOAD_DIR: resolvedUploadDir,
   };
 }
 

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "rfqs_enquiry_id_active_uq" ON "rfqs" USING btree ("enquiry_id") WHERE "rfqs"."enquiry_id" IS NOT NULL AND "rfqs"."status" <> 'CANCELLED';
