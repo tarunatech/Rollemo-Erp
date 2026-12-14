@@ -1,0 +1,237 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import type { Request } from 'express';
+import Busboy from 'busboy';
+import { ApiError } from '../../utils/ApiError.js';
+import { sanitizeOriginalFilename, validateUploadedContent } from './contentValidator.js';
+import type { StorageProvider, StorageProviderName } from './storage/storageProvider.js';
+
+export interface StreamedUploadResult {
+  originalFilename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  sha256Checksum: string;
+  storageProvider: StorageProviderName;
+  storageKey: string;
+}
+
+export interface StreamUploadOptions {
+  maxFileSizeBytes: number;
+  storageProvider: StorageProvider;
+  maxFiles?: number;
+}
+
+/**
+ * Streams a single `file` part from `multipart/form-data` directly to a private
+ * temporary file while hashing SHA-256 and enforcing size/count/field bounds.
+ * Inspects file signatures and structural content before atomic storage promotion.
+ */
+export async function receiveAndStoreMultipartUpload(
+  req: Request,
+  options: StreamUploadOptions,
+): Promise<StreamedUploadResult> {
+  const contentType = req.headers['content-type'] ?? '';
+  if (!contentType.toLowerCase().includes('multipart/form-data')) {
+    throw ApiError.badRequest('Content-Type must be multipart/form-data');
+  }
+
+  const maxFiles = options.maxFiles ?? 1;
+  const tempHandle = await options.storageProvider.createTempFile();
+  let committed = false;
+
+  try {
+    const parsedFile = await new Promise<{
+      originalFilename: string;
+      claimedMimeType: string | null;
+      fileSizeBytes: number;
+      sha256Checksum: string;
+    }>((resolve, reject) => {
+      let settled = false;
+      let fileSeen = false;
+      let fileWritePromise: Promise<void> | null = null;
+      let fileSizeBytes = 0;
+      let truncatedByLimit = false;
+      const hash = crypto.createHash('sha256');
+      let rawFilename = '';
+      let claimedMimeType: string | null = null;
+
+      let busboy: Busboy.Busboy;
+      try {
+        busboy = Busboy({
+          headers: req.headers,
+          limits: {
+            files: maxFiles,
+            fields: 0,
+            fileSize: options.maxFileSizeBytes,
+          },
+        });
+      } catch (err) {
+        reject(ApiError.badRequest(err instanceof Error ? err.message : 'Invalid multipart header'));
+        return;
+      }
+
+      const writeStream = fs.createWriteStream(tempHandle.tempPath, {
+        flags: 'w',
+        mode: 0o600,
+      });
+      const writeClosedPromise = new Promise<void>((res) => {
+        writeStream.once('close', () => res());
+      });
+
+      const failOnce = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        req.removeListener('aborted', onAborted);
+        req.removeListener('close', onClose);
+        req.unpipe(busboy);
+        writeStream.destroy();
+        busboy.destroy();
+        void writeClosedPromise.finally(() => reject(err));
+      };
+
+      const onAborted = () => {
+        failOnce(ApiError.badRequest('Upload aborted by client'));
+      };
+
+      const onClose = () => {
+        if (!settled && !req.complete) {
+          failOnce(ApiError.badRequest('Upload connection closed prematurely'));
+        }
+      };
+
+      req.once('aborted', onAborted);
+      req.once('close', onClose);
+      req.once('error', (err) => failOnce(err));
+
+      writeStream.once('error', (err) => {
+        failOnce(err);
+      });
+
+      busboy.on('field', (fieldName) => {
+        failOnce(ApiError.badRequest(`Unexpected multipart field "${fieldName}"`));
+      });
+
+      busboy.on('fieldsLimit', () => {
+        failOnce(ApiError.badRequest('Unexpected multipart fields are not permitted'));
+      });
+
+      busboy.on('filesLimit', () => {
+        failOnce(ApiError.badRequest(`At most ${maxFiles} file may be uploaded per request`));
+      });
+
+      busboy.on('file', (fieldName, fileStream, info) => {
+        if (fieldName !== 'file') {
+          fileStream.resume();
+          failOnce(ApiError.badRequest(`Multipart file field must be named "file", got "${fieldName}"`));
+          return;
+        }
+        if (fileSeen) {
+          fileStream.resume();
+          failOnce(ApiError.badRequest('Multiple files are not permitted'));
+          return;
+        }
+
+        fileSeen = true;
+        rawFilename = info.filename || '';
+        claimedMimeType = info.mimeType || null;
+
+        fileStream.on('data', (chunk: Buffer) => {
+          fileSizeBytes += chunk.length;
+          hash.update(chunk);
+        });
+
+        fileStream.once('limit', () => {
+          truncatedByLimit = true;
+          fileStream.unpipe(writeStream);
+          fileStream.resume();
+          failOnce(
+            new ApiError(
+              413,
+              `Uploaded file exceeds maximum allowed size of ${options.maxFileSizeBytes} bytes`,
+              'PAYLOAD_TOO_LARGE',
+            ),
+          );
+        });
+
+        fileStream.once('error', (err) => failOnce(err));
+
+        fileWritePromise = new Promise<void>((resolveWrite, rejectWrite) => {
+          writeStream.once('finish', () => resolveWrite());
+          writeStream.once('error', rejectWrite);
+        });
+
+        fileStream.pipe(writeStream);
+      });
+
+      busboy.once('error', (err) => {
+        failOnce(ApiError.badRequest(err instanceof Error ? err.message : 'Malformed multipart upload'));
+      });
+
+      busboy.once('finish', () => {
+        req.removeListener('aborted', onAborted);
+        req.removeListener('close', onClose);
+
+        if (settled) return;
+        if (truncatedByLimit) return;
+        if (!fileSeen || !fileWritePromise) {
+          failOnce(ApiError.badRequest('Multipart field "file" is required'));
+          return;
+        }
+
+        Promise.all([fileWritePromise, writeClosedPromise])
+          .then(() => {
+            if (settled) return;
+            if (fileSizeBytes === 0) {
+              failOnce(ApiError.badRequest('Uploaded file must not be empty'));
+              return;
+            }
+            settled = true;
+            resolve({
+              originalFilename: sanitizeOriginalFilename(rawFilename),
+              claimedMimeType,
+              fileSizeBytes,
+              sha256Checksum: hash.digest('hex'),
+            });
+          })
+          .catch((err) => failOnce(err instanceof Error ? err : new Error('Failed flushing upload')));
+      });
+
+      req.pipe(busboy);
+    });
+
+    const validated = await validateUploadedContent({
+      filePath: tempHandle.tempPath,
+      fileSizeBytes: parsedFile.fileSizeBytes,
+      originalFilename: parsedFile.originalFilename,
+      claimedMimeType: parsedFile.claimedMimeType,
+    });
+
+    const storageKey = options.storageProvider.generateStorageKey();
+    let pendingCreated = false;
+    await options.storageProvider.createPendingMarker(storageKey);
+    pendingCreated = true;
+
+    try {
+      await options.storageProvider.commitTempFile(tempHandle.tempPath, storageKey);
+      committed = true;
+    } catch (commitErr) {
+      if (pendingCreated && !committed) {
+        await options.storageProvider.removePendingMarker(storageKey).catch(() => {});
+      }
+      throw commitErr;
+    }
+
+    return {
+      originalFilename: parsedFile.originalFilename,
+      mimeType: validated.canonicalMimeType,
+      fileSizeBytes: parsedFile.fileSizeBytes,
+      sha256Checksum: parsedFile.sha256Checksum,
+      storageProvider: options.storageProvider.providerName,
+      storageKey,
+    };
+  } finally {
+    if (!committed) {
+      await tempHandle.cleanup().catch(() => {});
+    }
+  }
+}

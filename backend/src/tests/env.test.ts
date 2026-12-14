@@ -90,8 +90,46 @@ describe('Backend environment & auth configuration validation', () => {
           COOKIE_SECRET: VALID_PROD_COOKIE_SECRET,
           JWT_ACCESS_SECRET: VALID_PROD_JWT_SECRET,
           DB_SSL_MODE: 'disable',
+          UPLOAD_DIR: '/var/lib/rollamo-erp/uploads',
         }),
       /DB_SSL_MODE/,
+    );
+  });
+
+  it('rejects missing, relative, and unsafe UPLOAD_DIR paths in production and unsafe dev roots', () => {
+    assert.throws(
+      () =>
+        parseEnv({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://erp_app:pw@localhost:5432/rollamo_erp',
+          CORS_ORIGINS: 'https://erp.rollamo.example.com',
+          COOKIE_SECRET: VALID_PROD_COOKIE_SECRET,
+          JWT_ACCESS_SECRET: VALID_PROD_JWT_SECRET,
+        }),
+      /UPLOAD_DIR/,
+    );
+
+    assert.throws(
+      () =>
+        parseEnv({
+          NODE_ENV: 'production',
+          DATABASE_URL: 'postgresql://erp_app:pw@localhost:5432/rollamo_erp',
+          CORS_ORIGINS: 'https://erp.rollamo.example.com',
+          COOKIE_SECRET: VALID_PROD_COOKIE_SECRET,
+          JWT_ACCESS_SECRET: VALID_PROD_JWT_SECRET,
+          UPLOAD_DIR: 'uploads',
+        }),
+      /UPLOAD_DIR/,
+    );
+
+    assert.throws(
+      () =>
+        parseEnv({
+          NODE_ENV: 'development',
+          DATABASE_URL: 'postgresql://postgres:dev_only_pw@localhost:5432/rollamo_dev',
+          UPLOAD_DIR: '../frontend/uploads',
+        }),
+      /UPLOAD_DIR/,
     );
   });
 
@@ -107,12 +145,14 @@ describe('Backend environment & auth configuration validation', () => {
       JWT_AUDIENCE: 'rollamo-prod-web',
       JWT_ACCESS_TTL_SECONDS: '600',
       TRUST_PROXY: '1',
+      UPLOAD_DIR: '/var/lib/rollamo-erp/uploads',
     });
 
     assert.equal(parsed.NODE_ENV, 'production');
     assert.equal(parsed.PORT, 8080);
     assert.equal(parsed.TRUST_PROXY, 1);
     assert.equal(parsed.COOKIE_SECURE, true);
+    assert.match(parsed.UPLOAD_DIR, /rollamo-erp[\\/]uploads$/);
     assert.deepEqual(parsed.CORS_ORIGINS, [
       'https://erp.rollamo.example.com',
       'https://admin.rollamo.example.com',

@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import type { DatabaseTransaction } from '../database/index.js';
 import * as schema from '../database/schema/index.js';
-import { createDocumentService } from '../modules/documents/document.service.js';
+import { createStoredDocumentService } from '../modules/documents/storedDocument.service.js';
 import { createVendorService } from '../modules/vendors/vendors.service.js';
 import type { AuthenticatedUser } from '../types/api.types.js';
 
@@ -372,7 +372,7 @@ describe('Vendor Management Service', () => {
 describe('Reusable Document Service Validation', () => {
   it('validates MIME types, extensions, and size limits without exposing storage paths', async () => {
     const writtenFiles = new Map<string, Buffer>();
-    const docService = createDocumentService({
+    const docService = createStoredDocumentService({
       runInTransaction,
       auditService: { record: async (e) => e as any },
       storage: {

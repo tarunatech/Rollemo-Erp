@@ -1,6 +1,15 @@
 import { relations } from 'drizzle-orm';
 import { auditLogs } from './auditLogs.schema.js';
 import { storedDocuments } from './documents.schema.js';
+import {
+  commercialActivities,
+  commercialFollowups,
+  enquiries,
+  rfqItems,
+  rfqs,
+} from './commercial.schema.js';
+import { customerContacts, customers } from './customers.schema.js';
+import { commercialDocumentLinks, documents } from './documents.schema.js';
 import { notifications } from './notifications.schema.js';
 import { organizationSettings } from './organizationSettings.schema.js';
 import { permissions, rolePermissions, roles, userRoles } from './rbac.schema.js';
@@ -174,5 +183,202 @@ export const vendorBankAccountsRelations = relations(vendorBankAccounts, ({ one 
   vendor: one(vendors, {
     fields: [vendorBankAccounts.vendorId],
     references: [vendors.id],
+  }),
+}));
+
+export const customersRelations = relations(customers, ({ one, many }) => ({
+  contacts: many(customerContacts),
+  enquiries: many(enquiries),
+  rfqs: many(rfqs),
+  documentLinks: many(commercialDocumentLinks),
+  createdByUser: one(users, {
+    fields: [customers.createdBy],
+    references: [users.id],
+    relationName: 'customerCreator',
+  }),
+  updatedByUser: one(users, {
+    fields: [customers.updatedBy],
+    references: [users.id],
+    relationName: 'customerUpdater',
+  }),
+}));
+
+export const customerContactsRelations = relations(customerContacts, ({ one, many }) => ({
+  customer: one(customers, {
+    fields: [customerContacts.customerId],
+    references: [customers.id],
+  }),
+  enquiries: many(enquiries),
+  rfqs: many(rfqs),
+  createdByUser: one(users, {
+    fields: [customerContacts.createdBy],
+    references: [users.id],
+    relationName: 'contactCreator',
+  }),
+  updatedByUser: one(users, {
+    fields: [customerContacts.updatedBy],
+    references: [users.id],
+    relationName: 'contactUpdater',
+  }),
+}));
+
+export const enquiriesRelations = relations(enquiries, ({ one, many }) => ({
+  customer: one(customers, {
+    fields: [enquiries.customerId],
+    references: [customers.id],
+  }),
+  contact: one(customerContacts, {
+    fields: [enquiries.contactId],
+    references: [customerContacts.id],
+  }),
+  assignedToUser: one(users, {
+    fields: [enquiries.assignedToUserId],
+    references: [users.id],
+    relationName: 'enquiryAssignee',
+  }),
+  closedByUser: one(users, {
+    fields: [enquiries.closedByUserId],
+    references: [users.id],
+    relationName: 'enquiryCloser',
+  }),
+  createdByUser: one(users, {
+    fields: [enquiries.createdBy],
+    references: [users.id],
+    relationName: 'enquiryCreator',
+  }),
+  updatedByUser: one(users, {
+    fields: [enquiries.updatedBy],
+    references: [users.id],
+    relationName: 'enquiryUpdater',
+  }),
+  rfqs: many(rfqs),
+  activities: many(commercialActivities),
+  followups: many(commercialFollowups),
+  documentLinks: many(commercialDocumentLinks),
+}));
+
+export const rfqsRelations = relations(rfqs, ({ one, many }) => ({
+  customer: one(customers, {
+    fields: [rfqs.customerId],
+    references: [customers.id],
+  }),
+  enquiry: one(enquiries, {
+    fields: [rfqs.enquiryId],
+    references: [enquiries.id],
+  }),
+  contact: one(customerContacts, {
+    fields: [rfqs.contactId],
+    references: [customerContacts.id],
+  }),
+  assignedToUser: one(users, {
+    fields: [rfqs.assignedToUserId],
+    references: [users.id],
+    relationName: 'rfqAssignee',
+  }),
+  createdByUser: one(users, {
+    fields: [rfqs.createdBy],
+    references: [users.id],
+    relationName: 'rfqCreator',
+  }),
+  updatedByUser: one(users, {
+    fields: [rfqs.updatedBy],
+    references: [users.id],
+    relationName: 'rfqUpdater',
+  }),
+  items: many(rfqItems),
+  activities: many(commercialActivities),
+  followups: many(commercialFollowups),
+  documentLinks: many(commercialDocumentLinks),
+}));
+
+export const rfqItemsRelations = relations(rfqItems, ({ one, many }) => ({
+  rfq: one(rfqs, {
+    fields: [rfqItems.rfqId],
+    references: [rfqs.id],
+  }),
+  documentLinks: many(commercialDocumentLinks),
+}));
+
+export const commercialActivitiesRelations = relations(commercialActivities, ({ one }) => ({
+  enquiry: one(enquiries, {
+    fields: [commercialActivities.enquiryId],
+    references: [enquiries.id],
+  }),
+  rfq: one(rfqs, {
+    fields: [commercialActivities.rfqId],
+    references: [rfqs.id],
+  }),
+  createdByUser: one(users, {
+    fields: [commercialActivities.createdByUserId],
+    references: [users.id],
+    relationName: 'commercialActivityCreator',
+  }),
+}));
+
+export const commercialFollowupsRelations = relations(commercialFollowups, ({ one }) => ({
+  enquiry: one(enquiries, {
+    fields: [commercialFollowups.enquiryId],
+    references: [enquiries.id],
+  }),
+  rfq: one(rfqs, {
+    fields: [commercialFollowups.rfqId],
+    references: [rfqs.id],
+  }),
+  assignedToUser: one(users, {
+    fields: [commercialFollowups.assignedToUserId],
+    references: [users.id],
+    relationName: 'followupAssignee',
+  }),
+  completedByUser: one(users, {
+    fields: [commercialFollowups.completedByUserId],
+    references: [users.id],
+    relationName: 'followupCompleter',
+  }),
+  createdByUser: one(users, {
+    fields: [commercialFollowups.createdByUserId],
+    references: [users.id],
+    relationName: 'followupCreator',
+  }),
+}));
+
+export const documentsRelations = relations(documents, ({ one, many }) => ({
+  uploadedByUser: one(users, {
+    fields: [documents.uploadedBy],
+    references: [users.id],
+    relationName: 'documentUploader',
+  }),
+  deletedByUser: one(users, {
+    fields: [documents.deletedBy],
+    references: [users.id],
+    relationName: 'documentDeleter',
+  }),
+  commercialLinks: many(commercialDocumentLinks),
+}));
+
+export const commercialDocumentLinksRelations = relations(commercialDocumentLinks, ({ one }) => ({
+  document: one(documents, {
+    fields: [commercialDocumentLinks.documentId],
+    references: [documents.id],
+  }),
+  customer: one(customers, {
+    fields: [commercialDocumentLinks.customerId],
+    references: [customers.id],
+  }),
+  enquiry: one(enquiries, {
+    fields: [commercialDocumentLinks.enquiryId],
+    references: [enquiries.id],
+  }),
+  rfq: one(rfqs, {
+    fields: [commercialDocumentLinks.rfqId],
+    references: [rfqs.id],
+  }),
+  rfqItem: one(rfqItems, {
+    fields: [commercialDocumentLinks.rfqItemId],
+    references: [rfqItems.id],
+  }),
+  createdByUser: one(users, {
+    fields: [commercialDocumentLinks.createdBy],
+    references: [users.id],
+    relationName: 'commercialDocLinkCreator',
   }),
 }));

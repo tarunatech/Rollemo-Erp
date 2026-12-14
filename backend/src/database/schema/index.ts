@@ -10,4 +10,6 @@ export * from './auditLogs.schema.js';
 export * from './notifications.schema.js';
 export * from './documents.schema.js';
 export * from './vendors.schema.js';
+export * from './customers.schema.js';
+export * from './commercial.schema.js';
 export * from './relations.js';

@@ -2,7 +2,7 @@ import { withTransaction, type DatabaseTransaction } from '../../database/index.
 import type { AuthenticatedUser } from '../../types/api.types.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { auditLogService } from '../audit/auditLog.service.js';
-import { documentService } from '../documents/document.service.js';
+import { storedDocumentService } from '../documents/storedDocument.service.js';
 import { documentSequenceService } from '../document-sequences/documentSequence.service.js';
 import { notificationService } from '../notifications/notification.service.js';
 import type { ActorContext } from '../organization/organization.service.js';
@@ -85,7 +85,7 @@ export interface VendorServiceDependencies {
   vendorRepo?: VendorRepositoryContract;
   docSeqService?: Pick<typeof documentSequenceService, 'listSequences' | 'allocateNextNumber'>;
   docService?: Pick<
-    typeof documentService,
+    typeof storedDocumentService,
     'listEntityDocuments' | 'uploadDocument' | 'deleteDocument'
   >;
   auditService?: Pick<typeof auditLogService, 'record' | 'listAuditLogs'>;
@@ -96,7 +96,7 @@ export interface VendorServiceDependencies {
 export function createVendorService(deps: VendorServiceDependencies = {}) {
   const repo = deps.vendorRepo ?? vendorRepository;
   const docSeq = deps.docSeqService ?? documentSequenceService;
-  const docs = deps.docService ?? documentService;
+  const docs = deps.docService ?? storedDocumentService;
   const audit = deps.auditService ?? auditLogService;
   const notify = deps.notifyService ?? notificationService;
   const runTx = deps.runInTransaction ?? withTransaction;
