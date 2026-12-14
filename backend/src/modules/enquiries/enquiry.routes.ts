@@ -1,7 +1,13 @@
 import { Router, type RequestHandler } from 'express';
-import { requireAuth, requirePermission } from '../../middleware/auth.middleware.js';
+import {
+  requireAllPermissions,
+  requireAuth,
+  requirePermission,
+} from '../../middleware/auth.middleware.js';
 import { requireCsrf } from '../../middleware/csrf.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
+import { rfqController } from '../rfqs/rfq.controller.js';
+import { convertEnquiryToRfqValidation } from '../rfqs/rfq.validation.js';
 import { enquiryController } from './enquiry.controller.js';
 import {
   assignEnquiryValidation,
@@ -18,7 +24,12 @@ export interface EnquiryRouteDependencies {
   authMiddleware?: RequestHandler;
   csrfMiddleware?: RequestHandler;
   permissionMiddleware?: typeof requirePermission;
+  allPermissionsMiddleware?: typeof requireAllPermissions;
   controller?: ReturnType<typeof import('./enquiry.controller.js').createEnquiryController>;
+  convertController?: Pick<
+    ReturnType<typeof import('../rfqs/rfq.controller.js').createRfqController>,
+    'convertFromEnquiry'
+  >;
 }
 
 export function createEnquiryRoutes(deps: EnquiryRouteDependencies = {}): Router {
@@ -27,6 +38,16 @@ export function createEnquiryRoutes(deps: EnquiryRouteDependencies = {}): Router
   const csrf = deps.csrfMiddleware ?? requireCsrf;
   const permission = deps.permissionMiddleware ?? requirePermission;
   const controller = deps.controller ?? enquiryController;
+  const convertCtrl = deps.convertController ?? rfqController;
+
+  const convertPermissions: RequestHandler[] = deps.allPermissionsMiddleware
+    ? [deps.allPermissionsMiddleware(['enquiries.records.update', 'rfqs.records.create'])]
+    : deps.permissionMiddleware
+      ? [
+          deps.permissionMiddleware('enquiries.records.update'),
+          deps.permissionMiddleware('rfqs.records.create'),
+        ]
+      : [requireAllPermissions(['enquiries.records.update', 'rfqs.records.create'])];
 
   router.use(auth);
 
@@ -82,6 +103,14 @@ export function createEnquiryRoutes(deps: EnquiryRouteDependencies = {}): Router
     permission('enquiries.records.close'),
     validateRequest(closeEnquiryValidation),
     controller.close,
+  );
+
+  router.post(
+    '/:enquiryId/convert-to-rfq',
+    csrf,
+    ...convertPermissions,
+    validateRequest(convertEnquiryToRfqValidation),
+    convertCtrl.convertFromEnquiry,
   );
 
   router.get(

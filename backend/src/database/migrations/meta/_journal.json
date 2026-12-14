@@ -43,6 +43,41 @@
       "when": 1796984000000,
       "tag": "0005_phase2d_enquiry_rfq_conversion_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797226555211,
+      "tag": "0006_phase2e_engineering_dfm",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797229413884,
+      "tag": "0007_phase2f_costing_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797229787275,
+      "tag": "0008_phase2g_quotation_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797231130297,
+      "tag": "0009_phase2g_quotation_item_charges",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797231886777,
+      "tag": "0010_phase2g_quotation_immutability",
+      "breakpoints": true
     }
   ]
 }

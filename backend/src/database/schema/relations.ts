@@ -10,8 +10,30 @@ import {
 } from './commercial.schema.js';
 import { customerContacts, customers } from './customers.schema.js';
 import { commercialDocumentLinks, documents } from './documents.schema.js';
+import {
+  costingEngineeringInvalidations,
+  costingMaterialItems,
+  costingProcessOperations,
+  costingQuantityBreaks,
+  costingSheets,
+  costingToolingAndCharges,
+} from './costing.schema.js';
+import {
+  dfmObservations,
+  dfmReviews,
+  engineeringDrawingRevisions,
+} from './engineering.schema.js';
 import { notifications } from './notifications.schema.js';
+import { organizations } from './organization.schema.js';
 import { organizationSettings } from './organizationSettings.schema.js';
+import {
+  quotationDocuments,
+  quotationHeaders,
+  quotationItemCharges,
+  quotationItems,
+  quotationStatusHistory,
+  quotationTerms,
+} from './quotation.schema.js';
 import { permissions, rolePermissions, roles, userRoles } from './rbac.schema.js';
 import { securityEvents } from './securityEvents.schema.js';
 import { refreshTokens, sessions } from './sessions.schema.js';
@@ -286,6 +308,8 @@ export const rfqsRelations = relations(rfqs, ({ one, many }) => ({
     relationName: 'rfqUpdater',
   }),
   items: many(rfqItems),
+  dfmReviews: many(dfmReviews),
+  costingSheets: many(costingSheets),
   activities: many(commercialActivities),
   followups: many(commercialFollowups),
   documentLinks: many(commercialDocumentLinks),
@@ -297,6 +321,11 @@ export const rfqItemsRelations = relations(rfqItems, ({ one, many }) => ({
     references: [rfqs.id],
   }),
   documentLinks: many(commercialDocumentLinks),
+  drawingRevisions: many(engineeringDrawingRevisions),
+  dfmReviews: many(dfmReviews),
+  dfmObservations: many(dfmObservations),
+  costingSheets: many(costingSheets),
+  costingEngineeringInvalidations: many(costingEngineeringInvalidations),
 }));
 
 export const commercialActivitiesRelations = relations(commercialActivities, ({ one }) => ({
@@ -353,6 +382,10 @@ export const documentsRelations = relations(documents, ({ one, many }) => ({
     relationName: 'documentDeleter',
   }),
   commercialLinks: many(commercialDocumentLinks),
+  drawingRevision: one(engineeringDrawingRevisions, {
+    fields: [documents.id],
+    references: [engineeringDrawingRevisions.documentId],
+  }),
 }));
 
 export const commercialDocumentLinksRelations = relations(commercialDocumentLinks, ({ one }) => ({
@@ -380,5 +413,439 @@ export const commercialDocumentLinksRelations = relations(commercialDocumentLink
     fields: [commercialDocumentLinks.createdBy],
     references: [users.id],
     relationName: 'commercialDocLinkCreator',
+  }),
+}));
+
+export const engineeringDrawingRevisionsRelations = relations(
+  engineeringDrawingRevisions,
+  ({ one, many }) => ({
+    rfqItem: one(rfqItems, {
+      fields: [engineeringDrawingRevisions.rfqItemId],
+      references: [rfqItems.id],
+    }),
+    document: one(documents, {
+      fields: [engineeringDrawingRevisions.documentId],
+      references: [documents.id],
+    }),
+    supersededByRevision: one(engineeringDrawingRevisions, {
+      fields: [engineeringDrawingRevisions.supersededByRevisionId],
+      references: [engineeringDrawingRevisions.id],
+      relationName: 'drawingRevisionSupersession',
+    }),
+    createdByUser: one(users, {
+      fields: [engineeringDrawingRevisions.createdBy],
+      references: [users.id],
+      relationName: 'drawingRevisionCreator',
+    }),
+    updatedByUser: one(users, {
+      fields: [engineeringDrawingRevisions.updatedBy],
+      references: [users.id],
+      relationName: 'drawingRevisionUpdater',
+    }),
+    targetedByReviews: many(dfmReviews),
+    observations: many(dfmObservations),
+    costingSheets: many(costingSheets),
+  }),
+);
+
+export const dfmReviewsRelations = relations(dfmReviews, ({ one, many }) => ({
+  rfq: one(rfqs, {
+    fields: [dfmReviews.rfqId],
+    references: [rfqs.id],
+  }),
+  rfqItem: one(rfqItems, {
+    fields: [dfmReviews.rfqItemId],
+    references: [rfqItems.id],
+  }),
+  targetRevision: one(engineeringDrawingRevisions, {
+    fields: [dfmReviews.targetRevisionId],
+    references: [engineeringDrawingRevisions.id],
+  }),
+  supersedesReview: one(dfmReviews, {
+    fields: [dfmReviews.supersedesReviewId],
+    references: [dfmReviews.id],
+    relationName: 'dfmReviewSupersession',
+  }),
+  assignedEngineer: one(users, {
+    fields: [dfmReviews.assignedEngineerId],
+    references: [users.id],
+    relationName: 'dfmReviewAssignee',
+  }),
+  submittedByUser: one(users, {
+    fields: [dfmReviews.submittedBy],
+    references: [users.id],
+    relationName: 'dfmReviewSubmitter',
+  }),
+  reviewedByUser: one(users, {
+    fields: [dfmReviews.reviewedBy],
+    references: [users.id],
+    relationName: 'dfmReviewReviewer',
+  }),
+  approvedByUser: one(users, {
+    fields: [dfmReviews.approvedBy],
+    references: [users.id],
+    relationName: 'dfmReviewApprover',
+  }),
+  createdByUser: one(users, {
+    fields: [dfmReviews.createdBy],
+    references: [users.id],
+    relationName: 'dfmReviewCreator',
+  }),
+  updatedByUser: one(users, {
+    fields: [dfmReviews.updatedBy],
+    references: [users.id],
+    relationName: 'dfmReviewUpdater',
+  }),
+  observations: many(dfmObservations),
+  costingSheets: many(costingSheets),
+}));
+
+export const dfmObservationsRelations = relations(dfmObservations, ({ one }) => ({
+  dfmReview: one(dfmReviews, {
+    fields: [dfmObservations.dfmReviewId],
+    references: [dfmReviews.id],
+  }),
+  rfqItem: one(rfqItems, {
+    fields: [dfmObservations.rfqItemId],
+    references: [rfqItems.id],
+  }),
+  drawingRevision: one(engineeringDrawingRevisions, {
+    fields: [dfmObservations.drawingRevisionId],
+    references: [engineeringDrawingRevisions.id],
+  }),
+  resolvedByUser: one(users, {
+    fields: [dfmObservations.resolvedBy],
+    references: [users.id],
+    relationName: 'dfmObservationResolver',
+  }),
+  createdByUser: one(users, {
+    fields: [dfmObservations.createdBy],
+    references: [users.id],
+    relationName: 'dfmObservationCreator',
+  }),
+  updatedByUser: one(users, {
+    fields: [dfmObservations.updatedBy],
+    references: [users.id],
+    relationName: 'dfmObservationUpdater',
+  }),
+}));
+
+export const costingSheetsRelations = relations(costingSheets, ({ one, many }) => ({
+  rfq: one(rfqs, {
+    fields: [costingSheets.rfqId],
+    references: [rfqs.id],
+  }),
+  rfqItem: one(rfqItems, {
+    fields: [costingSheets.rfqItemId],
+    references: [rfqItems.id],
+  }),
+  dfmReview: one(dfmReviews, {
+    fields: [costingSheets.dfmReviewId],
+    references: [dfmReviews.id],
+  }),
+  drawingRevision: one(engineeringDrawingRevisions, {
+    fields: [costingSheets.drawingRevisionId],
+    references: [engineeringDrawingRevisions.id],
+  }),
+  supersedesCosting: one(costingSheets, {
+    fields: [costingSheets.supersedesCostingId],
+    references: [costingSheets.id],
+    relationName: 'costingSupersession',
+  }),
+  assignedToUser: one(users, {
+    fields: [costingSheets.assignedToUserId],
+    references: [users.id],
+    relationName: 'costingAssignee',
+  }),
+  calculatedByUser: one(users, {
+    fields: [costingSheets.calculatedBy],
+    references: [users.id],
+    relationName: 'costingCalculator',
+  }),
+  submittedByUser: one(users, {
+    fields: [costingSheets.submittedBy],
+    references: [users.id],
+    relationName: 'costingSubmitter',
+  }),
+  approvedByUser: one(users, {
+    fields: [costingSheets.approvedBy],
+    references: [users.id],
+    relationName: 'costingApprover',
+  }),
+  rejectedByUser: one(users, {
+    fields: [costingSheets.rejectedBy],
+    references: [users.id],
+    relationName: 'costingRejecter',
+  }),
+  cancelledByUser: one(users, {
+    fields: [costingSheets.cancelledBy],
+    references: [users.id],
+    relationName: 'costingCanceller',
+  }),
+  createdByUser: one(users, {
+    fields: [costingSheets.createdBy],
+    references: [users.id],
+    relationName: 'costingCreator',
+  }),
+  updatedByUser: one(users, {
+    fields: [costingSheets.updatedBy],
+    references: [users.id],
+    relationName: 'costingUpdater',
+  }),
+  materialItems: many(costingMaterialItems),
+  processOperations: many(costingProcessOperations),
+  toolingAndCharges: many(costingToolingAndCharges),
+  quantityBreaks: many(costingQuantityBreaks),
+  engineeringInvalidations: many(costingEngineeringInvalidations),
+}));
+
+export const costingMaterialItemsRelations = relations(costingMaterialItems, ({ one }) => ({
+  costingSheet: one(costingSheets, {
+    fields: [costingMaterialItems.costingSheetId],
+    references: [costingSheets.id],
+  }),
+}));
+
+export const costingProcessOperationsRelations = relations(
+  costingProcessOperations,
+  ({ one }) => ({
+    costingSheet: one(costingSheets, {
+      fields: [costingProcessOperations.costingSheetId],
+      references: [costingSheets.id],
+    }),
+  }),
+);
+
+export const costingToolingAndChargesRelations = relations(
+  costingToolingAndCharges,
+  ({ one }) => ({
+    costingSheet: one(costingSheets, {
+      fields: [costingToolingAndCharges.costingSheetId],
+      references: [costingSheets.id],
+    }),
+  }),
+);
+
+export const costingQuantityBreaksRelations = relations(
+  costingQuantityBreaks,
+  ({ one }) => ({
+    costingSheet: one(costingSheets, {
+      fields: [costingQuantityBreaks.costingSheetId],
+      references: [costingSheets.id],
+    }),
+  }),
+);
+
+export const costingEngineeringInvalidationsRelations = relations(
+  costingEngineeringInvalidations,
+  ({ one }) => ({
+    costingSheet: one(costingSheets, {
+      fields: [costingEngineeringInvalidations.costingSheetId],
+      references: [costingSheets.id],
+    }),
+    rfqItem: one(rfqItems, {
+      fields: [costingEngineeringInvalidations.rfqItemId],
+      references: [rfqItems.id],
+    }),
+    supersededDfmReview: one(dfmReviews, {
+      fields: [costingEngineeringInvalidations.supersededDfmReviewId],
+      references: [dfmReviews.id],
+      relationName: 'invalidatedSupersededReview',
+    }),
+    reopenedDfmReview: one(dfmReviews, {
+      fields: [costingEngineeringInvalidations.reopenedDfmReviewId],
+      references: [dfmReviews.id],
+      relationName: 'invalidatedReopenedReview',
+    }),
+    supersededDrawingRevision: one(engineeringDrawingRevisions, {
+      fields: [costingEngineeringInvalidations.supersededDrawingRevisionId],
+      references: [engineeringDrawingRevisions.id],
+      relationName: 'invalidatedSupersededDrawing',
+    }),
+    newDrawingRevision: one(engineeringDrawingRevisions, {
+      fields: [costingEngineeringInvalidations.newDrawingRevisionId],
+      references: [engineeringDrawingRevisions.id],
+      relationName: 'invalidatedNewDrawing',
+    }),
+    invalidatedByUser: one(users, {
+      fields: [costingEngineeringInvalidations.invalidatedBy],
+      references: [users.id],
+      relationName: 'costingInvalidationActor',
+    }),
+    acknowledgedByUser: one(users, {
+      fields: [costingEngineeringInvalidations.acknowledgedBy],
+      references: [users.id],
+      relationName: 'costingInvalidationAcknowledger',
+    }),
+  }),
+);
+
+export const quotationHeadersRelations = relations(quotationHeaders, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [quotationHeaders.organizationId],
+    references: [organizations.id],
+  }),
+  customer: one(customers, {
+    fields: [quotationHeaders.customerId],
+    references: [customers.id],
+  }),
+  contact: one(customerContacts, {
+    fields: [quotationHeaders.contactId],
+    references: [customerContacts.id],
+  }),
+  primaryRfq: one(rfqs, {
+    fields: [quotationHeaders.primaryRfqId],
+    references: [rfqs.id],
+  }),
+  supersedesQuotation: one(quotationHeaders, {
+    fields: [quotationHeaders.supersedesQuotationId],
+    references: [quotationHeaders.id],
+    relationName: 'quotationSupersession',
+  }),
+  calculatedByUser: one(users, {
+    fields: [quotationHeaders.calculatedBy],
+    references: [users.id],
+    relationName: 'quotationCalculator',
+  }),
+  submittedByUser: one(users, {
+    fields: [quotationHeaders.submittedBy],
+    references: [users.id],
+    relationName: 'quotationSubmitter',
+  }),
+  approvedByUser: one(users, {
+    fields: [quotationHeaders.approvedBy],
+    references: [users.id],
+    relationName: 'quotationApprover',
+  }),
+  rejectedByUser: one(users, {
+    fields: [quotationHeaders.rejectedBy],
+    references: [users.id],
+    relationName: 'quotationRejecter',
+  }),
+  issuedByUser: one(users, {
+    fields: [quotationHeaders.issuedBy],
+    references: [users.id],
+    relationName: 'quotationIssuer',
+  }),
+  sentByUser: one(users, {
+    fields: [quotationHeaders.sentBy],
+    references: [users.id],
+    relationName: 'quotationSender',
+  }),
+  acceptedByUser: one(users, {
+    fields: [quotationHeaders.acceptedBy],
+    references: [users.id],
+    relationName: 'quotationAcceptor',
+  }),
+  cancelledByUser: one(users, {
+    fields: [quotationHeaders.cancelledBy],
+    references: [users.id],
+    relationName: 'quotationCanceller',
+  }),
+  supersededByUser: one(users, {
+    fields: [quotationHeaders.supersededBy],
+    references: [users.id],
+    relationName: 'quotationSuperseder',
+  }),
+  createdByUser: one(users, {
+    fields: [quotationHeaders.createdBy],
+    references: [users.id],
+    relationName: 'quotationCreator',
+  }),
+  updatedByUser: one(users, {
+    fields: [quotationHeaders.updatedBy],
+    references: [users.id],
+    relationName: 'quotationUpdater',
+  }),
+  items: many(quotationItems),
+  itemCharges: many(quotationItemCharges),
+  terms: many(quotationTerms),
+  statusHistory: many(quotationStatusHistory),
+  documents: many(quotationDocuments),
+}));
+
+export const quotationItemsRelations = relations(quotationItems, ({ one, many }) => ({
+  quotation: one(quotationHeaders, {
+    fields: [quotationItems.quotationId],
+    references: [quotationHeaders.id],
+  }),
+  rfq: one(rfqs, {
+    fields: [quotationItems.rfqId],
+    references: [rfqs.id],
+  }),
+  rfqItem: one(rfqItems, {
+    fields: [quotationItems.rfqItemId],
+    references: [rfqItems.id],
+  }),
+  costingSheet: one(costingSheets, {
+    fields: [quotationItems.costingSheetId],
+    references: [costingSheets.id],
+  }),
+  costingQuantityBreak: one(costingQuantityBreaks, {
+    fields: [quotationItems.costingQuantityBreakId],
+    references: [costingQuantityBreaks.id],
+  }),
+  dfmReview: one(dfmReviews, {
+    fields: [quotationItems.dfmReviewId],
+    references: [dfmReviews.id],
+  }),
+  drawingRevision: one(engineeringDrawingRevisions, {
+    fields: [quotationItems.drawingRevisionId],
+    references: [engineeringDrawingRevisions.id],
+  }),
+  sourceApprovedByUser: one(users, {
+    fields: [quotationItems.sourceApprovedBy],
+    references: [users.id],
+    relationName: 'quotationItemCostingApprover',
+  }),
+  charges: many(quotationItemCharges),
+}));
+
+export const quotationItemChargesRelations = relations(quotationItemCharges, ({ one }) => ({
+  quotation: one(quotationHeaders, {
+    fields: [quotationItemCharges.quotationId],
+    references: [quotationHeaders.id],
+  }),
+  quotationItem: one(quotationItems, {
+    fields: [quotationItemCharges.quotationItemId],
+    references: [quotationItems.id],
+  }),
+}));
+
+export const quotationTermsRelations = relations(quotationTerms, ({ one }) => ({
+  quotation: one(quotationHeaders, {
+    fields: [quotationTerms.quotationId],
+    references: [quotationHeaders.id],
+  }),
+}));
+
+export const quotationStatusHistoryRelations = relations(
+  quotationStatusHistory,
+  ({ one }) => ({
+    quotation: one(quotationHeaders, {
+      fields: [quotationStatusHistory.quotationId],
+      references: [quotationHeaders.id],
+    }),
+    actorUser: one(users, {
+      fields: [quotationStatusHistory.actorUserId],
+      references: [users.id],
+      relationName: 'quotationStatusActor',
+    }),
+  }),
+);
+
+export const quotationDocumentsRelations = relations(quotationDocuments, ({ one }) => ({
+  quotation: one(quotationHeaders, {
+    fields: [quotationDocuments.quotationId],
+    references: [quotationHeaders.id],
+  }),
+  document: one(documents, {
+    fields: [quotationDocuments.documentId],
+    references: [documents.id],
+  }),
+  generatedByUser: one(users, {
+    fields: [quotationDocuments.generatedBy],
+    references: [users.id],
+    relationName: 'quotationDocGenerator',
   }),
 }));

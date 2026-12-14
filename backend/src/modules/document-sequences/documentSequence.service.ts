@@ -18,6 +18,8 @@ export const DEFAULT_DOCUMENT_SEQUENCES: ReadonlyArray<{
 }> = [
   { documentType: 'ENQUIRY', prefix: 'ENQ', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'RFQ', prefix: 'RFQ', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'DFM_REVIEW', prefix: 'DFM', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'COSTING_SHEET', prefix: 'COST', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'QUOTATION', prefix: 'QT', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'SALES_ORDER', prefix: 'SO', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'MATERIAL_REQUEST', prefix: 'MR', padding: 6, resetCycle: 'CALENDAR_YEAR' },

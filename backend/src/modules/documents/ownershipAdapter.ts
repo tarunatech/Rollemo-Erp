@@ -4,7 +4,11 @@ import { customers, enquiries, rfqItems, rfqs } from '../../database/schema/inde
 
 export type CommercialOwnerType = 'CUSTOMER' | 'ENQUIRY' | 'RFQ' | 'RFQ_ITEM';
 
-export type DocumentAccessPurpose = 'READ' | 'UPLOAD' | 'DELETE';
+export type DocumentAccessPurpose =
+  | 'READ'
+  | 'UPLOAD'
+  | 'DRAWING_REVISION_UPLOAD'
+  | 'DELETE';
 
 export interface DocumentOwnerContext {
   ownerType: CommercialOwnerType;
@@ -26,6 +30,8 @@ export interface ResolvedDocumentOwner {
 
 const TERMINAL_ENQUIRY_STATUSES = new Set(['WON', 'LOST', 'CLOSED', 'CANCELLED']);
 const TERMINAL_RFQ_STATUSES = new Set(['CLOSED', 'CANCELLED']);
+const DOWNSTREAM_RESERVED_RFQ_STATUSES = new Set(['COSTING_READY', 'QUOTED']);
+const PROTECTED_RFQ_ITEM_STATUSES = new Set(['DFM_APPROVED', 'COSTED', 'QUOTED']);
 
 export interface OwnershipAdapter {
   readonly ownerType: CommercialOwnerType;
@@ -132,7 +138,14 @@ export function createCommercialOwnershipRegistry(
         if (ctx.expectedCustomerId && row.customerId !== ctx.expectedCustomerId) {
           return null;
         }
-        const uploadAllowed = !TERMINAL_RFQ_STATUSES.has(row.status);
+        const isRfqTerminal = TERMINAL_RFQ_STATUSES.has(row.status);
+        const isRfqDownstreamReserved = DOWNSTREAM_RESERVED_RFQ_STATUSES.has(row.status);
+        const uploadAllowed = !isRfqTerminal && !isRfqDownstreamReserved;
+        const uploadBlockedReason = isRfqTerminal
+          ? `Cannot upload documents to an RFQ in terminal status ${row.status}`
+          : isRfqDownstreamReserved
+            ? `Cannot upload ordinary attachments to an RFQ in downstream-reserved status ${row.status}`
+            : null;
         return {
           ownerType: 'RFQ',
           ownerId: row.id,
@@ -140,9 +153,7 @@ export function createCommercialOwnershipRegistry(
           enquiryId: row.enquiryId,
           rfqId: row.id,
           isUploadAllowed: uploadAllowed,
-          uploadBlockedReason: uploadAllowed
-            ? null
-            : `Cannot upload documents to an RFQ in terminal status ${row.status}`,
+          uploadBlockedReason,
         };
       },
     },
@@ -155,6 +166,7 @@ export function createCommercialOwnershipRegistry(
           .select({
             id: rfqItems.id,
             rfqId: rfqItems.rfqId,
+            itemStatus: rfqItems.status,
             customerId: rfqs.customerId,
             enquiryId: rfqs.enquiryId,
             rfqStatus: rfqs.status,
@@ -170,7 +182,39 @@ export function createCommercialOwnershipRegistry(
         if (ctx.expectedCustomerId && row.customerId !== ctx.expectedCustomerId) {
           return null;
         }
-        const uploadAllowed = !TERMINAL_RFQ_STATUSES.has(row.rfqStatus);
+        const isRfqTerminal = TERMINAL_RFQ_STATUSES.has(row.rfqStatus);
+        const isRfqDownstreamReserved = DOWNSTREAM_RESERVED_RFQ_STATUSES.has(row.rfqStatus);
+        const isItemCancelled = row.itemStatus === 'CANCELLED';
+        const isItemProtected = PROTECTED_RFQ_ITEM_STATUSES.has(row.itemStatus);
+        const isRevisionFlow = ctx.purpose === 'DRAWING_REVISION_UPLOAD';
+
+        let uploadAllowed = true;
+        let uploadBlockedReason: string | null = null;
+
+        if (isRfqTerminal) {
+          uploadAllowed = false;
+          uploadBlockedReason = `Cannot upload documents to an RFQ item whose parent RFQ is ${row.rfqStatus}`;
+        } else if (isItemCancelled) {
+          uploadAllowed = false;
+          uploadBlockedReason = 'Cannot upload documents to a cancelled RFQ item';
+        } else if (isRevisionFlow) {
+          // Drawing revisions may be prepared up through COSTED/COSTING_READY until quoted
+          if (row.rfqStatus === 'QUOTED') {
+            uploadAllowed = false;
+            uploadBlockedReason =
+              'Cannot upload drawing revisions to an RFQ item whose parent RFQ is QUOTED';
+          } else if (row.itemStatus === 'QUOTED') {
+            uploadAllowed = false;
+            uploadBlockedReason = `Cannot upload drawing revisions to an RFQ item in downstream status ${row.itemStatus}`;
+          }
+        } else if (isRfqDownstreamReserved) {
+          uploadAllowed = false;
+          uploadBlockedReason = `Cannot upload ordinary attachments to an RFQ item whose parent RFQ is ${row.rfqStatus}`;
+        } else if (isItemProtected) {
+          uploadAllowed = false;
+          uploadBlockedReason = `Cannot upload ordinary attachments to an RFQ item in downstream status ${row.itemStatus}; use the controlled engineering drawing revision workflow`;
+        }
+
         return {
           ownerType: 'RFQ_ITEM',
           ownerId: row.id,
@@ -178,9 +222,7 @@ export function createCommercialOwnershipRegistry(
           enquiryId: row.enquiryId,
           rfqId: row.rfqId,
           isUploadAllowed: uploadAllowed,
-          uploadBlockedReason: uploadAllowed
-            ? null
-            : `Cannot upload documents to an RFQ item whose parent RFQ is ${row.rfqStatus}`,
+          uploadBlockedReason,
         };
       },
     },

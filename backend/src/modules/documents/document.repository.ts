@@ -1,7 +1,14 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, ne, sql } from 'drizzle-orm';
 import { getDb, type DbExecutor } from '../../database/index.js';
-import { commercialDocumentLinks, documents } from '../../database/schema/index.js';
+import {
+  commercialDocumentLinks,
+  dfmObservations,
+  dfmReviews,
+  documents,
+  engineeringDrawingRevisions,
+  quotationDocuments,
+} from '../../database/schema/index.js';
 import type { PaginationMeta } from '../../types/api.types.js';
 import { ApiError } from '../../utils/ApiError.js';
 import type { CommercialOwnerType } from './ownershipAdapter.js';
@@ -83,6 +90,8 @@ export interface DocumentRepositoryContract {
   ): Promise<PersistedDocumentRecord | null>;
   findByIdForUpdate(documentId: string, tx: DbExecutor): Promise<PersistedDocumentRecord | null>;
   countLinksForDocument(documentId: string, tx: DbExecutor): Promise<number>;
+  hasEngineeringRevisionReference?(documentId: string, tx: DbExecutor): Promise<boolean>;
+  hasQuotationDocumentReference?(documentId: string, tx: DbExecutor): Promise<boolean>;
   softDeleteDocument(
     documentId: string,
     deletedBy: string,
@@ -304,6 +313,58 @@ export function createDocumentRepository(
         .from(commercialDocumentLinks)
         .where(eq(commercialDocumentLinks.documentId, documentId));
       return row?.total ?? 0;
+    },
+
+    async hasEngineeringRevisionReference(
+      documentId: string,
+      tx: DbExecutor,
+    ): Promise<boolean> {
+      const [nonVoidedRev] = await tx
+        .select({ id: engineeringDrawingRevisions.id })
+        .from(engineeringDrawingRevisions)
+        .where(
+          and(
+            eq(engineeringDrawingRevisions.documentId, documentId),
+            ne(engineeringDrawingRevisions.status, 'VOIDED'),
+          ),
+        )
+        .limit(1);
+      if (nonVoidedRev) {
+        return true;
+      }
+
+      const [referencedByReview] = await tx
+        .select({ id: engineeringDrawingRevisions.id })
+        .from(engineeringDrawingRevisions)
+        .innerJoin(dfmReviews, eq(dfmReviews.targetRevisionId, engineeringDrawingRevisions.id))
+        .where(eq(engineeringDrawingRevisions.documentId, documentId))
+        .limit(1);
+      if (referencedByReview) {
+        return true;
+      }
+
+      const [referencedByObs] = await tx
+        .select({ id: engineeringDrawingRevisions.id })
+        .from(engineeringDrawingRevisions)
+        .innerJoin(
+          dfmObservations,
+          eq(dfmObservations.drawingRevisionId, engineeringDrawingRevisions.id),
+        )
+        .where(eq(engineeringDrawingRevisions.documentId, documentId))
+        .limit(1);
+      return Boolean(referencedByObs);
+    },
+
+    async hasQuotationDocumentReference(
+      documentId: string,
+      tx: DbExecutor,
+    ): Promise<boolean> {
+      const [ref] = await tx
+        .select({ id: quotationDocuments.id })
+        .from(quotationDocuments)
+        .where(eq(quotationDocuments.documentId, documentId))
+        .limit(1);
+      return Boolean(ref);
     },
 
     async softDeleteDocument(
