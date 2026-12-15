@@ -2079,7 +2079,8 @@ export class QuotationService {
         tx,
       );
 
-      if (!this.allowSelfApproval && lockedHeader.submittedBy === authUser.id) {
+      const isSuperAdmin = authUser.roles.some((role) => role.code === 'SUPER_ADMIN');
+      if (!this.allowSelfApproval && !isSuperAdmin && lockedHeader.submittedBy === authUser.id) {
         throw ApiError.forbidden('Submitter cannot approve their own quotation');
       }
 

@@ -1,6 +1,12 @@
 import { ROUTES } from '@/app/router/routes';
 import type { AuthenticatedUser } from '@/types/api.types';
 
+export function isSuperAdminUser(
+  user: Pick<AuthenticatedUser, 'roles'> | null | undefined,
+): boolean {
+  return Boolean(user?.roles?.some((role) => role.code === 'SUPER_ADMIN'));
+}
+
 export function hasPermission(
   user: Pick<AuthenticatedUser, 'status' | 'permissions'> | null | undefined,
   permissionKey: string,

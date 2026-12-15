@@ -949,7 +949,7 @@ export class EngineeringService {
         throw ApiError.conflict('Parent RFQ/item state does not allow DFM approval');
       }
 
-      if (!this.allowSelfApproval && review.submittedBy === actor.userId) {
+      if (!this.allowSelfApproval && !actor.isSuperAdmin && review.submittedBy === actor.userId) {
         throw ApiError.conflict('Submitter cannot self-approve their own DFM review');
       }
 

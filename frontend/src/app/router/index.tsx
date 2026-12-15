@@ -1,10 +1,16 @@
-import { Suspense } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { LoadingState, RouteErrorBoundary } from '@/components/feedback';
-import { AuthLayout } from '@/layouts/AuthLayout';
-import { MainLayout } from '@/layouts/MainLayout';
+import { Suspense } from "react";
+import { createBrowserRouter, Navigate } from "react-router-dom";
+import { LoadingState, RouteErrorBoundary } from "@/components/feedback";
+import { AuthLayout } from "@/layouts/AuthLayout";
+import { MainLayout } from "@/layouts/MainLayout";
 import {
   LazyAuditLogsPage,
+  LazyCostingQueuePage,
+  LazyCostingWorkspacePage,
+  LazyCustomerCreatePage,
+  LazyCustomerDetailPage,
+  LazyCustomerEditPage,
+  LazyCustomersListPage,
   LazyDashboardPage,
   LazyDocumentNumberingPage,
   LazyEmployeesListPage,
@@ -16,6 +22,19 @@ import {
   LazyPartsListPage,
   LazyRawMaterialDetailPage,
   LazyRawMaterialsListPage,
+  LazyEnquiriesListPage,
+  LazyEnquiryCreatePage,
+  LazyEnquiryDetailPage,
+  LazyEnquiryEditPage,
+  LazyEngineeringItemDetailPage,
+  LazyEngineeringQueuePage,
+  LazyQuotationCreatePage,
+  LazyQuotationsRegisterPage,
+  LazyQuotationWorkspacePage,
+  LazyRfqCreatePage,
+  LazyRfqDetailPage,
+  LazyRfqEditPage,
+  LazyRfqsListPage,
   LazyRolePermissionsPage,
   LazyRolesListPage,
   LazySessionsPage,
@@ -26,9 +45,12 @@ import {
   LazyVendorDetailPage,
   LazyVendorEditPage,
   LazyVendorsListPage,
-} from './lazyPages';
-import { ProtectedRoute, PublicOnlyRoute } from './ProtectedRoute';
-import { ROUTES } from './routes';
+  LazySalesOrdersRegisterPage,
+  LazySalesOrderWorkspacePage,
+  LazySalesOrderCreatePage,
+} from "./lazyPages";
+import { ProtectedRoute, PublicOnlyRoute } from "./ProtectedRoute";
+import { ROUTES } from "./routes";
 
 export const router = createBrowserRouter([
   {
@@ -72,7 +94,10 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['admin.organization.view', 'settings.system.read']}
+                requiredPermissions={[
+                  "admin.organization.view",
+                  "settings.system.read",
+                ]}
                 requireAll={false}
               />
             ),
@@ -86,7 +111,10 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['admin.users.view', 'settings.users.read']}
+                requiredPermissions={[
+                  "admin.users.view",
+                  "settings.users.read",
+                ]}
                 requireAll={false}
               />
             ),
@@ -104,7 +132,10 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['admin.roles.view', 'settings.roles.read']}
+                requiredPermissions={[
+                  "admin.roles.view",
+                  "settings.roles.read",
+                ]}
                 requireAll={false}
               />
             ),
@@ -122,7 +153,10 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['admin.employees.view', 'employees.profiles.read']}
+                requiredPermissions={[
+                  "admin.employees.view",
+                  "employees.profiles.read",
+                ]}
                 requireAll={false}
               />
             ),
@@ -136,7 +170,10 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['admin.settings.view', 'settings.system.read']}
+                requiredPermissions={[
+                  "admin.settings.view",
+                  "settings.system.read",
+                ]}
                 requireAll={false}
               />
             ),
@@ -151,9 +188,9 @@ export const router = createBrowserRouter([
             element: (
               <ProtectedRoute
                 requiredPermissions={[
-                  'admin.document_sequences.view',
-                  'admin.settings.view',
-                  'settings.system.read',
+                  "admin.document_sequences.view",
+                  "admin.settings.view",
+                  "settings.system.read",
                 ]}
                 requireAll={false}
               />
@@ -168,7 +205,10 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['admin.audit_logs.view', 'settings.security_events.read']}
+                requiredPermissions={[
+                  "admin.audit_logs.view",
+                  "settings.security_events.read",
+                ]}
                 requireAll={false}
               />
             ),
@@ -180,9 +220,205 @@ export const router = createBrowserRouter([
             ],
           },
           {
+            element: <ProtectedRoute requiredPermission="crm.customers.read" />,
+            children: [
+              {
+                path: ROUTES.CUSTOMERS,
+                element: <LazyCustomersListPage />,
+              },
+              {
+                path: ROUTES.CUSTOMER_DETAIL,
+                element: <LazyCustomerDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="crm.customers.create" />
+            ),
+            children: [
+              {
+                path: ROUTES.CUSTOMER_CREATE,
+                element: <LazyCustomerCreatePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="crm.customers.update" />
+            ),
+            children: [
+              {
+                path: ROUTES.CUSTOMER_EDIT,
+                element: <LazyCustomerEditPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="enquiries.records.read" />
+            ),
+            children: [
+              {
+                path: ROUTES.ENQUIRIES,
+                element: <LazyEnquiriesListPage />,
+              },
+              {
+                path: ROUTES.ENQUIRY_DETAIL,
+                element: <LazyEnquiryDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="enquiries.records.create" />
+            ),
+            children: [
+              {
+                path: ROUTES.ENQUIRY_CREATE,
+                element: <LazyEnquiryCreatePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="enquiries.records.update" />
+            ),
+            children: [
+              {
+                path: ROUTES.ENQUIRY_EDIT,
+                element: <LazyEnquiryEditPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="rfqs.records.read" />,
+            children: [
+              {
+                path: ROUTES.RFQS,
+                element: <LazyRfqsListPage />,
+              },
+              {
+                path: ROUTES.RFQ_DETAIL,
+                element: <LazyRfqDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="rfqs.records.create" />
+            ),
+            children: [
+              {
+                path: ROUTES.RFQ_CREATE,
+                element: <LazyRfqCreatePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="rfqs.records.update" />
+            ),
+            children: [
+              {
+                path: ROUTES.RFQ_EDIT,
+                element: <LazyRfqEditPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="engineering.dfm.read" />
+            ),
+            children: [
+              {
+                path: ROUTES.ENGINEERING_QUEUE,
+                element: <LazyEngineeringQueuePage />,
+              },
+              {
+                path: ROUTES.ENGINEERING_ITEM_DETAIL,
+                element: <LazyEngineeringItemDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="costing.sheets.read" />
+            ),
+            children: [
+              {
+                path: ROUTES.COSTING_QUEUE,
+                element: <LazyCostingQueuePage />,
+              },
+              {
+                path: ROUTES.COSTING_ITEM_WORKSPACE,
+                element: <LazyCostingWorkspacePage />,
+              },
+              {
+                path: ROUTES.COSTING_SHEET_DETAIL,
+                element: <LazyCostingWorkspacePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="quotations.records.read" />
+            ),
+            children: [
+              {
+                path: ROUTES.QUOTATIONS,
+                element: <LazyQuotationsRegisterPage />,
+              },
+              {
+                path: ROUTES.QUOTATION_DETAIL,
+                element: <LazyQuotationWorkspacePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="quotations.records.create" />
+            ),
+            children: [
+              {
+                path: ROUTES.QUOTATION_CREATE,
+                element: <LazyQuotationCreatePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="sales_orders.records.read" />
+            ),
+            children: [
+              {
+                path: ROUTES.SALES_ORDERS,
+                element: <LazySalesOrdersRegisterPage />,
+              },
+              {
+                path: ROUTES.SALES_ORDER_DETAIL,
+                element: <LazySalesOrderWorkspacePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute requiredPermission="sales_orders.records.create" />
+            ),
+            children: [
+              {
+                path: ROUTES.SALES_ORDER_CREATE,
+                element: <LazySalesOrderCreatePage />,
+              },
+            ],
+          },
+          {
             element: (
               <ProtectedRoute
-                requiredPermissions={['vendors.vendor.view', 'purchase.vendors.read']}
+                requiredPermissions={[
+                  "vendors.vendor.view",
+                  "purchase.vendors.read",
+                ]}
                 requireAll={false}
               />
             ),
@@ -200,7 +436,10 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['vendors.vendor.create', 'purchase.vendors.create']}
+                requiredPermissions={[
+                  "vendors.vendor.create",
+                  "purchase.vendors.create",
+                ]}
                 requireAll={false}
               />
             ),
@@ -214,7 +453,10 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['vendors.vendor.update', 'purchase.vendors.update']}
+                requiredPermissions={[
+                  "vendors.vendor.update",
+                  "purchase.vendors.update",
+                ]}
                 requireAll={false}
               />
             ),
@@ -228,7 +470,7 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['item_master.raw_materials.view']}
+                requiredPermissions={["item_master.raw_materials.view"]}
                 requireAll={false}
               />
             ),
@@ -246,7 +488,7 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['item_master.parts.view']}
+                requiredPermissions={["item_master.parts.view"]}
                 requireAll={false}
               />
             ),
@@ -264,7 +506,7 @@ export const router = createBrowserRouter([
           {
             element: (
               <ProtectedRoute
-                requiredPermissions={['item_master.master_data.import']}
+                requiredPermissions={["item_master.master_data.import"]}
                 requireAll={false}
               />
             ),
@@ -280,7 +522,7 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    path: '*',
+    path: "*",
     element: <Navigate to={ROUTES.HOME} replace />,
   },
 ]);

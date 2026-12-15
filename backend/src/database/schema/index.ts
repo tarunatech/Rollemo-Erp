@@ -16,4 +16,5 @@ export * from './commercial.schema.js';
 export * from './engineering.schema.js';
 export * from './costing.schema.js';
 export * from './quotation.schema.js';
+export * from './salesOrders.schema.js';
 export * from './relations.js';

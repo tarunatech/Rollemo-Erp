@@ -374,8 +374,18 @@ describe('Phase 2G.3.1 — Migration 0010 Trigger & Constraint DDL Integrity', (
       await fs.readFile(path.join(migrationsDir, 'meta/_journal.json'), 'utf8'),
     ) as { entries: Array<{ idx: number; tag: string }> };
 
-    assert.equal(journal.entries.length, 11);
+    assert.ok(
+      journal.entries.length >= 13,
+      `Expected at least 13 migration journal entries through Phase 2P, found ${journal.entries.length}`,
+    );
+    journal.entries.forEach((entry, index) => {
+      assert.equal(entry.idx, index, `Journal entry index mismatch at position ${index}`);
+    });
+    assert.equal(journal.entries[8]?.tag, '0008_phase2g_quotation_management');
+    assert.equal(journal.entries[9]?.tag, '0009_phase2g_quotation_item_charges');
     assert.equal(journal.entries[10]?.tag, '0010_phase2g_quotation_immutability');
+    assert.equal(journal.entries[11]?.tag, '0011_exotic_tarantula');
+    assert.equal(journal.entries[12]?.tag, '0012_phase2p_sales_orders');
 
     const snap0010 = JSON.parse(
       await fs.readFile(path.join(migrationsDir, 'meta/0010_snapshot.json'), 'utf8'),

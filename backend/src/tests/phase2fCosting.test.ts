@@ -2937,4 +2937,58 @@ describe('Phase 2F Costing Management Backend', () => {
       null,
     );
   });
+
+  it('allows SUPER_ADMIN self-approval on costing sheets while keeping non-SUPER_ADMIN blocked', async () => {
+    const harness = new InMemoryCostingHarness();
+    const service = harness.createService(false);
+
+    const sheet = await service.createCostingSheet(
+      ITEM_1_ID,
+      createCostingSheetBodySchema.parse({
+        targetMarginOrMarkupPct: '18.0000',
+        validityDays: 30,
+      }),
+      makeActor(ESTIMATOR_ID),
+    );
+    await service.addMaterialItem(
+      sheet.id,
+      createMaterialItemBodySchema.parse({
+        materialName: 'CRNO M19',
+        materialGrade: 'M19',
+        materialForm: 'SHEET',
+        inputBasis: 'GROSS_AND_NET_WEIGHT',
+        netWeightKg: '1.0000',
+        grossInputWeightKg: '1.2000',
+        materialRatePerKg: '95.0000',
+      }),
+      makeActor(ESTIMATOR_ID),
+    );
+    await service.addQuantityBreak(
+      sheet.id,
+      createQuantityBreakBodySchema.parse({
+        minQty: '100.000',
+        maxQty: '250.000',
+        referenceQty: '150.000',
+        isPrimaryRfqTier: true,
+      }),
+      makeActor(ESTIMATOR_ID),
+    );
+    await service.calculateCostingSheet(sheet.id, makeActor(ESTIMATOR_ID));
+    await service.submitCostingSheet(sheet.id, {}, makeActor(ESTIMATOR_ID));
+
+    // Non-SUPER_ADMIN self-approval remains blocked with 403
+    await assert.rejects(
+      () => service.approveCostingSheet(sheet.id, {}, makeActor(ESTIMATOR_ID)),
+      (err: unknown) => err instanceof ApiError && err.statusCode === 403,
+    );
+
+    // SUPER_ADMIN self-approval succeeds
+    const approved = await service.approveCostingSheet(
+      sheet.id,
+      { notes: 'Super Admin approval' },
+      { ...makeActor(ESTIMATOR_ID), isSuperAdmin: true },
+    );
+    assert.equal(approved.status, 'APPROVED');
+    assert.equal(approved.approvedBy, ESTIMATOR_ID);
+  });
 });

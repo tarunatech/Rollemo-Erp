@@ -51,6 +51,8 @@ export function RolesListPage() {
     formState: { errors },
   } = useForm<CreateRoleFormValues>({
     resolver: zodResolver(createRoleSchema),
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: { code: '', name: '', description: '' },
   });
 
@@ -180,15 +182,15 @@ export function RolesListPage() {
         onClose={() => setCreateOpen(false)}
         title="Create Custom Role"
       >
-        <form onSubmit={(e) => void handleSubmit(handleCreate)(e)} className="space-y-4">
+        <form onSubmit={(e) => void handleSubmit(handleCreate)(e)} className="space-y-4" noValidate>
           <Input
-            label="Role Code"
+            label="Role Code *"
             placeholder="e.g. PLANT_SUPERVISOR"
             error={errors.code?.message}
             {...register('code')}
           />
           <Input
-            label="Role Name"
+            label="Role Name *"
             placeholder="e.g. Shop Floor Supervisor"
             error={errors.name?.message}
             {...register('name')}

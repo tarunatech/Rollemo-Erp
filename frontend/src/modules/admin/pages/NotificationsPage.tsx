@@ -31,7 +31,7 @@ export function NotificationsPage() {
           { label: 'Notifications' },
         ]}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant={unreadOnly ? 'primary' : 'outline'}
               size="sm"

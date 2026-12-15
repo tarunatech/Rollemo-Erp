@@ -7,6 +7,7 @@ import { MODULE_NAVIGATION } from '@/app/config/navigation';
 import { ProtectedRoute } from '@/app/router/ProtectedRoute';
 import { ROUTES } from '@/app/router/routes';
 import { Topbar } from '@/layouts/components/Topbar';
+import { Input, Select } from '@/components/ui';
 import { OrganizationProfilePage } from '@/modules/admin/pages/OrganizationProfilePage';
 import { RolesListPage } from '@/modules/admin/pages/RolesListPage';
 import { SystemSettingsPage } from '@/modules/admin/pages/SystemSettingsPage';
@@ -219,5 +220,18 @@ describe('Phase 1 ERP Administration Frontend', () => {
     expect(await renderElement(<OrganizationProfilePage />)).not.toContain(
       'Save Organization Profile',
     );
+  });
+
+  it('renders required asterisks and aria attributes on Input and Select primitives', async () => {
+    const html = await renderElement(
+      <div>
+        <Input label="Customer Name *" error="Customer name is required" />
+        <Select label="Currency" required options={[{ value: 'INR', label: 'INR' }]} />
+      </div>,
+    );
+    expect(html).toContain('text-rose-600');
+    expect(html).toContain('aria-required="true"');
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain('Customer name is required');
   });
 });

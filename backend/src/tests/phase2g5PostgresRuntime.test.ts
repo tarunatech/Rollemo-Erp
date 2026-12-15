@@ -637,13 +637,34 @@ before(async () => {
   );
   assert.equal(tableCheck.rows[0]?.count, '0', 'Isolated disposable PostgreSQL DB must start empty');
 
-  // Apply all migrations 0000 through 0010 sequentially
+  // Discover all SQL migrations in journal order so future additive migrations remain supported
   const migrationsDir = path.resolve('src/database/migrations');
-  const files = (await fs.readdir(migrationsDir))
+  const journal = JSON.parse(
+    await fs.readFile(path.join(migrationsDir, 'meta/_journal.json'), 'utf8'),
+  ) as { entries: Array<{ idx: number; tag: string }> };
+  assert.ok(
+    journal.entries.length >= 11,
+    `Expected at least 11 journal entries, found ${journal.entries.length}`,
+  );
+  journal.entries.forEach((entry, index) => {
+    assert.equal(entry.idx, index, `Migration journal idx mismatch at position ${index}`);
+  });
+
+  const journalSqlFiles = journal.entries.map((entry) => `${entry.tag}.sql`);
+  const diskSqlFiles = (await fs.readdir(migrationsDir))
     .filter((f) => /^\d{4}_.*\.sql$/.test(f))
     .sort((a, b) => a.localeCompare(b));
 
-  assert.equal(files.length, 11, `Expected 11 migration SQL files (0000..0010), found ${files.length}`);
+  assert.deepEqual(
+    diskSqlFiles,
+    journalSqlFiles,
+    'Migration SQL files on disk must correspond 1:1 with _journal.json entries in order',
+  );
+  assert.ok(journalSqlFiles.includes('0010_phase2g_quotation_immutability.sql'));
+  assert.ok(journalSqlFiles.includes('0011_exotic_tarantula.sql'));
+  assert.ok(journalSqlFiles.includes('0012_phase2p_sales_orders.sql'));
+
+  const files = journalSqlFiles;
   for (const file of files) {
     const rawSql = await fs.readFile(path.join(migrationsDir, file), 'utf8');
     const stmts = rawSql

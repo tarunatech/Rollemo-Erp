@@ -1917,7 +1917,7 @@ export class CostingService {
         );
       }
 
-      if (!this.allowSelfApproval && sheet.submittedBy === actor.userId) {
+      if (!this.allowSelfApproval && !actor.isSuperAdmin && sheet.submittedBy === actor.userId) {
         throw ApiError.forbidden('Submitter cannot approve their own costing sheet');
       }
 

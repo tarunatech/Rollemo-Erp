@@ -30,6 +30,8 @@ export default function LoginPage() {
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: {
       email: '',
       password: '',
@@ -96,7 +98,7 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <div className="relative">
           <Input
-            label="Work Email"
+            label="Work Email *"
             type="email"
             autoComplete="email"
             placeholder="operator@rollamo.com"
@@ -108,7 +110,7 @@ export default function LoginPage() {
 
         <div className="relative">
           <Input
-            label="Password"
+            label="Password *"
             type="password"
             autoComplete="current-password"
             placeholder="Enter your password"

@@ -3,12 +3,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inArray, sql } from 'drizzle-orm';
 import { parseEnv } from '../../config/env.js';
+import {
+  computePeriodLabel,
+  DEFAULT_DOCUMENT_SEQUENCES,
+} from '../../modules/document-sequences/documentSequence.service.js';
 import { createDatabasePool, createDrizzleClient, sanitizeDatabaseError } from '../pool.js';
-import { permissions, rolePermissions, roles } from '../schema/index.js';
+import { documentSequences, permissions, rolePermissions, roles } from '../schema/index.js';
 import { INITIAL_PERMISSIONS, INITIAL_ROLES } from './rbac.catalog.js';
 
 /**
- * Idempotent RBAC seed routine for roles, permissions, and role_permissions.
+ * Idempotent RBAC & default document sequence seed routine.
  * Intentionally does NOT create any default user accounts or passwords.
  * Must be executed explicitly after migrations are applied.
  */
@@ -16,6 +20,7 @@ export async function seedRbacCatalog(): Promise<{
   permissionsCount: number;
   rolesCount: number;
   assignmentsCount: number;
+  documentSequencesCount: number;
 }> {
   const env = parseEnv(process.env);
   const seedPool = createDatabasePool({
@@ -114,10 +119,31 @@ export async function seedRbacCatalog(): Promise<{
         await tx.insert(rolePermissions).values(assignments).onConflictDoNothing();
       }
 
+      const now = new Date();
+      await tx
+        .insert(documentSequences)
+        .values(
+          DEFAULT_DOCUMENT_SEQUENCES.map((seq) => ({
+            documentType: seq.documentType,
+            prefix: seq.prefix,
+            padding: seq.padding,
+            resetCycle: seq.resetCycle,
+            currentPeriod: computePeriodLabel(seq.resetCycle, now),
+            nextNumber: 1,
+            isActive: true,
+          })),
+        )
+        .onConflictDoNothing({ target: documentSequences.documentType });
+
+      const seededSequences = await tx
+        .select({ id: documentSequences.id })
+        .from(documentSequences);
+
       return {
         permissionsCount: dbPermissions.length,
         rolesCount: dbRoles.length,
         assignmentsCount: assignments.length,
+        documentSequencesCount: seededSequences.length,
       };
     });
   } catch (err) {

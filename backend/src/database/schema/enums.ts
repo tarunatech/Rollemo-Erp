@@ -345,6 +345,33 @@ export const quotationTaxTreatmentEnum = pgEnum("quotation_tax_treatment", [
   "EXPORT_ZERO_RATED",
 ]);
 
+export const salesOrderStatusEnum = pgEnum("sales_order_status", [
+  "DRAFT",
+  "PENDING_APPROVAL",
+  "CONFIRMED",
+  "ON_HOLD",
+  "PARTIALLY_COMPLETED",
+  "COMPLETED",
+  "CANCELLED",
+]);
+
+export const salesOrderScheduleStatusEnum = pgEnum(
+  "sales_order_schedule_status",
+  ["PENDING", "COMMITTED", "PARTIALLY_DISPATCHED", "DISPATCHED", "CANCELLED"],
+);
+
+export const salesOrderAmendmentStatusEnum = pgEnum(
+  "sales_order_amendment_status",
+  ["PENDING_APPROVAL", "APPROVED", "REJECTED"],
+);
+
+export const salesOrderDocumentKindEnum = pgEnum("sales_order_document_kind", [
+  "CUSTOMER_PO",
+  "SO_CONFIRMATION_PDF",
+  "AMENDMENT_DOC",
+  "COMMERCIAL_ANNEXURE",
+]);
+
 export const supplierMatchStatusEnum = pgEnum("supplier_match_status", [
   "VERIFIED",
   "NEEDS_REVIEW",
