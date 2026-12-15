@@ -22,6 +22,11 @@ import { engineeringRoutes } from './modules/engineering/index.js';
 import { costingRoutes } from './modules/costing/index.js';
 import { enquiryRoutes } from './modules/enquiries/index.js';
 import { healthRoutes } from './modules/health/index.js';
+import {
+  itemMasterImportRoutes,
+  partRoutes,
+  rawMaterialRoutes,
+} from './modules/item-master/index.js';
 import { notificationRoutes } from './modules/notifications/index.js';
 import { organizationRoutes, settingsRoutes } from './modules/organization/index.js';
 import { quotationRoutes } from './modules/quotations/index.js';
@@ -81,6 +86,9 @@ export function createApp() {
   apiV1Router.use('/admin/audit-logs', auditLogRoutes);
   apiV1Router.use('/admin', rbacAdminRoutes);
   apiV1Router.use('/vendors', vendorRoutes);
+  apiV1Router.use('/item-master/raw-materials', rawMaterialRoutes);
+  apiV1Router.use('/item-master/parts', partRoutes);
+  apiV1Router.use('/item-master/import', itemMasterImportRoutes);
 
   app.use(appConfig.apiPrefix, apiV1Router);
 

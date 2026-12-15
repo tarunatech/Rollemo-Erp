@@ -60,4 +60,28 @@ export const QUERY_KEYS = {
     ...createModuleQueryKeys('vendors'),
     categories: ['vendors', 'categories'] as const,
   },
+  itemMaster: {
+    rawMaterials: createModuleQueryKeys('item-master-raw-materials'),
+    rawMaterialSizes: {
+      all: ['item-master-raw-material-sizes'] as const,
+      lists: (rawMaterialId: string) =>
+        ['item-master-raw-material-sizes', rawMaterialId, 'list'] as const,
+      list: (rawMaterialId: string, params?: Record<string, unknown>) =>
+        ['item-master-raw-material-sizes', rawMaterialId, 'list', params ?? {}] as const,
+    },
+    rawMaterialSuppliers: {
+      all: ['item-master-raw-material-suppliers'] as const,
+      lists: (rawMaterialId: string) =>
+        ['item-master-raw-material-suppliers', rawMaterialId, 'list'] as const,
+      list: (rawMaterialId: string, params?: Record<string, unknown>) =>
+        ['item-master-raw-material-suppliers', rawMaterialId, 'list', params ?? {}] as const,
+    },
+    parts: createModuleQueryKeys('item-master-parts'),
+    importPreview: {
+      all: ['item-master-import-preview'] as const,
+      slices: (token: string) => ['item-master-import-preview', token] as const,
+      slice: (token: string, params?: Record<string, unknown>) =>
+        ['item-master-import-preview', token, params ?? {}] as const,
+    },
+  },
 } as const;

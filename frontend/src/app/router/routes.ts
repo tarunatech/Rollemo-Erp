@@ -21,4 +21,13 @@ export const ROUTES = {
   vendorDetail: (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}`,
   VENDOR_EDIT: '/vendors/:vendorId/edit',
   vendorEdit: (vendorId: string) => `/vendors/${encodeURIComponent(vendorId)}/edit`,
+  ITEM_MASTER_RAW_MATERIALS: '/item-master/raw-materials',
+  ITEM_MASTER_RAW_MATERIAL_DETAIL: '/item-master/raw-materials/:id',
+  itemMasterRawMaterialDetail: (id: string) =>
+    `/item-master/raw-materials/${encodeURIComponent(id)}`,
+  ITEM_MASTER_PARTS: '/item-master/parts',
+  ITEM_MASTER_PART_DETAIL: '/item-master/parts/:id',
+  itemMasterPartDetail: (id: string) =>
+    `/item-master/parts/${encodeURIComponent(id)}`,
+  ITEM_MASTER_IMPORT: '/item-master/import',
 } as const;

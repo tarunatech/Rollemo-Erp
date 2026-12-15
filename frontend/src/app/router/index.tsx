@@ -8,9 +8,14 @@ import {
   LazyDashboardPage,
   LazyDocumentNumberingPage,
   LazyEmployeesListPage,
+  LazyItemMasterImportPage,
   LazyLoginPage,
   LazyNotificationsPage,
   LazyOrganizationProfilePage,
+  LazyPartDetailPage,
+  LazyPartsListPage,
+  LazyRawMaterialDetailPage,
+  LazyRawMaterialsListPage,
   LazyRolePermissionsPage,
   LazyRolesListPage,
   LazySessionsPage,
@@ -217,6 +222,56 @@ export const router = createBrowserRouter([
               {
                 path: ROUTES.VENDOR_EDIT,
                 element: <LazyVendorEditPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['item_master.raw_materials.view']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ITEM_MASTER_RAW_MATERIALS,
+                element: <LazyRawMaterialsListPage />,
+              },
+              {
+                path: ROUTES.ITEM_MASTER_RAW_MATERIAL_DETAIL,
+                element: <LazyRawMaterialDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['item_master.parts.view']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ITEM_MASTER_PARTS,
+                element: <LazyPartsListPage />,
+              },
+              {
+                path: ROUTES.ITEM_MASTER_PART_DETAIL,
+                element: <LazyPartDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={['item_master.master_data.import']}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.ITEM_MASTER_IMPORT,
+                element: <LazyItemMasterImportPage />,
               },
             ],
           },

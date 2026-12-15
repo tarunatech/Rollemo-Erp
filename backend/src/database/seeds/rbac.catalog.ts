@@ -180,6 +180,15 @@ export const INITIAL_PERMISSIONS: readonly SeedPermissionDef[] = [
   perm('vendors', 'category', 'manage', 'Manage vendor categories'),
   perm('vendors', 'bank_details', 'view', 'View full vendor banking details'),
   perm('vendors', 'bank_details', 'manage', 'Create and update vendor banking details'),
+
+  // Item Master Management Permissions
+  perm('item_master', 'raw_materials', 'view', 'View raw material grades, sizes, and supplier links'),
+  perm('item_master', 'raw_materials', 'create', 'Create raw material grades, sizes, and supplier links'),
+  perm('item_master', 'raw_materials', 'update', 'Update raw material grades, sizes, and supplier links'),
+  perm('item_master', 'parts', 'view', 'View part master records'),
+  perm('item_master', 'parts', 'create', 'Create part master records'),
+  perm('item_master', 'parts', 'update', 'Update part master records'),
+  perm('item_master', 'master_data', 'import', 'Import raw material and part master data from Excel'),
 ] as const;
 
 export const INITIAL_ROLES: readonly SeedRoleDef[] = [

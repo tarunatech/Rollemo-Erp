@@ -1,9 +1,11 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
+  Box,
   Building2,
   FileSearch,
   Hash,
+  Layers,
   LayoutDashboard,
   Shield,
   ShieldCheck,
@@ -52,6 +54,22 @@ export const MODULE_NAVIGATION: readonly ModuleNavItem[] = [
     group: 'Supply Chain',
     icon: Truck,
     permissions: ['vendors.vendor.view', 'purchase.vendors.read'],
+  },
+  {
+    id: 'raw-materials',
+    label: 'Raw Materials',
+    path: ROUTES.ITEM_MASTER_RAW_MATERIALS,
+    group: 'Engineering',
+    icon: Layers,
+    permission: 'item_master.raw_materials.view',
+  },
+  {
+    id: 'parts',
+    label: 'Parts',
+    path: ROUTES.ITEM_MASTER_PARTS,
+    group: 'Engineering',
+    icon: Box,
+    permission: 'item_master.parts.view',
   },
   {
     id: 'organization',

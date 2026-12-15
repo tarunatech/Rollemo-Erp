@@ -76,3 +76,33 @@ export const LazyVendorEditPage = lazy(() =>
     default: m.VendorEditPage,
   })),
 );
+
+export const LazyRawMaterialsListPage = lazy(() =>
+  import('@/modules/item-master/pages/RawMaterialsListPage').then((m) => ({
+    default: m.RawMaterialsListPage,
+  })),
+);
+
+export const LazyRawMaterialDetailPage = lazy(() =>
+  import('@/modules/item-master/pages/RawMaterialDetailPage').then((m) => ({
+    default: m.RawMaterialDetailPage,
+  })),
+);
+
+export const LazyPartsListPage = lazy(() =>
+  import('@/modules/item-master/pages/PartsListPage').then((m) => ({
+    default: m.PartsListPage,
+  })),
+);
+
+export const LazyPartDetailPage = lazy(() =>
+  import('@/modules/item-master/pages/PartDetailPage').then((m) => ({
+    default: m.PartDetailPage,
+  })),
+);
+
+export const LazyItemMasterImportPage = lazy(() =>
+  import('@/modules/item-master/pages/ItemMasterImportPage').then((m) => ({
+    default: m.ItemMasterImportPage,
+  })),
+);

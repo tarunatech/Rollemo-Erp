@@ -344,3 +344,8 @@ export const quotationTaxTreatmentEnum = pgEnum("quotation_tax_treatment", [
   "EXEMPT",
   "EXPORT_ZERO_RATED",
 ]);
+
+export const supplierMatchStatusEnum = pgEnum("supplier_match_status", [
+  "VERIFIED",
+  "NEEDS_REVIEW",
+]);

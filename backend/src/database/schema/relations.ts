@@ -45,6 +45,12 @@ import {
   vendorContacts,
   vendors,
 } from './vendors.schema.js';
+import {
+  parts,
+  rawMaterialSizes,
+  rawMaterialSuppliers,
+  rawMaterials,
+} from './itemMaster.schema.js';
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   employeeProfile: one(employeeProfiles, {
@@ -847,5 +853,46 @@ export const quotationDocumentsRelations = relations(quotationDocuments, ({ one 
     fields: [quotationDocuments.generatedBy],
     references: [users.id],
     relationName: 'quotationDocGenerator',
+  }),
+}));
+
+export const rawMaterialsRelations = relations(rawMaterials, ({ many }) => ({
+  sizes: many(rawMaterialSizes),
+  suppliers: many(rawMaterialSuppliers),
+  parts: many(parts),
+}));
+
+export const rawMaterialSizesRelations = relations(rawMaterialSizes, ({ one, many }) => ({
+  rawMaterial: one(rawMaterials, {
+    fields: [rawMaterialSizes.rawMaterialId],
+    references: [rawMaterials.id],
+  }),
+  suppliers: many(rawMaterialSuppliers),
+  parts: many(parts),
+}));
+
+export const rawMaterialSuppliersRelations = relations(rawMaterialSuppliers, ({ one }) => ({
+  rawMaterial: one(rawMaterials, {
+    fields: [rawMaterialSuppliers.rawMaterialId],
+    references: [rawMaterials.id],
+  }),
+  rawMaterialSize: one(rawMaterialSizes, {
+    fields: [rawMaterialSuppliers.rawMaterialSizeId],
+    references: [rawMaterialSizes.id],
+  }),
+  vendor: one(vendors, {
+    fields: [rawMaterialSuppliers.vendorId],
+    references: [vendors.id],
+  }),
+}));
+
+export const partsRelations = relations(parts, ({ one }) => ({
+  rawMaterial: one(rawMaterials, {
+    fields: [parts.rawMaterialId],
+    references: [rawMaterials.id],
+  }),
+  rawMaterialSize: one(rawMaterialSizes, {
+    fields: [parts.rawMaterialSizeId],
+    references: [rawMaterialSizes.id],
   }),
 }));

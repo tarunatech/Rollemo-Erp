@@ -57,4 +57,24 @@ export const API_ENDPOINTS = {
     documentDetail: (vendorId: string, documentId: string) =>
       `/vendors/${encodeURIComponent(vendorId)}/documents/${encodeURIComponent(documentId)}`,
   },
+  ITEM_MASTER: {
+    RAW_MATERIALS: '/item-master/raw-materials',
+    rawMaterialDetail: (id: string) => `/item-master/raw-materials/${encodeURIComponent(id)}`,
+    rawMaterialSizes: (id: string) =>
+      `/item-master/raw-materials/${encodeURIComponent(id)}/sizes`,
+    rawMaterialSizeDetail: (id: string, sizeId: string) =>
+      `/item-master/raw-materials/${encodeURIComponent(id)}/sizes/${encodeURIComponent(sizeId)}`,
+    rawMaterialSuppliers: (id: string) =>
+      `/item-master/raw-materials/${encodeURIComponent(id)}/suppliers`,
+    rawMaterialSupplierDetail: (id: string, supplierId: string) =>
+      `/item-master/raw-materials/${encodeURIComponent(id)}/suppliers/${encodeURIComponent(supplierId)}`,
+    PARTS: '/item-master/parts',
+    partDetail: (id: string) => `/item-master/parts/${encodeURIComponent(id)}`,
+    IMPORT_PREVIEW: '/item-master/import/preview',
+    importPreviewSlice: (token: string) =>
+      `/item-master/import/preview/${encodeURIComponent(token)}`,
+    importPreviewDecisions: (token: string) =>
+      `/item-master/import/preview/${encodeURIComponent(token)}/decisions`,
+    IMPORT_COMMIT: '/item-master/import/commit',
+  },
 } as const;
