@@ -1891,4 +1891,106 @@ describe('Phase 2E.3 — Mounted HTTP Routes, CSRF, Granular RBAC, Combined Docu
       200,
     );
   });
+
+  it('allows SUPER_ADMIN self-approval on DFM reviews over HTTP while keeping non-SUPER_ADMIN blocked', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rollamo-phase2e-sa-'));
+    tempDirs.push(dir);
+    const storage = new LocalStorageProvider({ storageRoot: dir, skipRootPolicyValidation: true });
+    const harness = new InMemoryEngineeringHarness({ storage });
+    const { service } = harness.createServices();
+
+    const saBaseUser = buildTestUser(
+      [
+        'engineering.dfm.read',
+        'engineering.dfm.create',
+        'engineering.dfm.update',
+        'engineering.dfm.approve',
+      ],
+      ENGINEER_1_ID,
+    );
+    let currentUser: AuthenticatedUser = saBaseUser;
+
+    const rbac = createRbacMiddleware({ securityEventRepo: { record: async () => {} } });
+    const csrf = createCsrfMiddleware({
+      getAllowedOrigins: () => [TEST_ORIGIN],
+      getCsrfCookieName: () => 'csrf_token',
+      getCsrfHeaderName: () => 'x-csrf-token',
+      getCsrfSecret: () => TEST_CSRF_SECRET,
+      getRefreshCookieName: () => 'refresh_token',
+      securityEventRepo: { record: async () => {} },
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(cookieParser());
+    app.use(
+      '/api/v1/engineering',
+      createEngineeringRoutes({
+        authMiddleware: (req, _res, next) => {
+          req.user = currentUser;
+          req.authSessionId = SESSION_ID;
+          next();
+        },
+        csrfMiddleware: csrf,
+        permissionMiddleware: rbac.requirePermission,
+        allPermissionsMiddleware: rbac.requireAllPermissions,
+        controller: createEngineeringController(service),
+      }),
+    );
+    app.use(errorMiddleware);
+
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    servers.push(server);
+
+    const csrfHeaders = (): Record<string, string> => {
+      const token = issueCsrfToken(SESSION_ID, TEST_CSRF_SECRET);
+      return { Origin: TEST_ORIGIN, Cookie: `csrf_token=${token}`, 'X-CSRF-Token': token };
+    };
+
+    // Start, assess, and submit DFM review as ENGINEER_1_ID
+    const review = await service.startDfmReview(
+      ITEM_2_ID,
+      { assignedEngineerId: ENGINEER_1_ID, noDrawingWaiverReason: 'Catalog standard fixture' },
+      makeActor(ENGINEER_1_ID),
+    );
+    await service.startReviewExecution(review.id, {}, makeActor(ENGINEER_1_ID));
+    await service.updateDfmAssessment(
+      review.id,
+      {
+        feasibilityOutcome: 'FEASIBLE',
+        recommendedMaterial: 'EN24',
+        recommendedProcess: 'CNC Milling',
+        riskLevel: 'LOW',
+        engineeringSummary: 'Feasible for CNC milling',
+      },
+      makeActor(ENGINEER_1_ID),
+    );
+    await service.submitDfmReview(review.id, {}, makeActor(ENGINEER_1_ID));
+
+    // Non-SUPER_ADMIN self-approval still blocked with 409
+    const blockedRes = await reqJson(
+      server,
+      'POST',
+      `/api/v1/engineering/dfm-reviews/${review.id}/approve`,
+      {},
+      csrfHeaders(),
+    );
+    assert.equal(blockedRes.status, 409);
+
+    // SUPER_ADMIN self-approval succeeds with 200
+    currentUser = {
+      ...saBaseUser,
+      roles: [{ id: 'role-sa', code: 'SUPER_ADMIN', name: 'Super Admin' }],
+    };
+    const approvedRes = await reqJson(
+      server,
+      'POST',
+      `/api/v1/engineering/dfm-reviews/${review.id}/approve`,
+      { notes: 'Approved by Super Admin' },
+      csrfHeaders(),
+    );
+    assert.equal(approvedRes.status, 200);
+    assert.equal((approvedRes.body.data as { status: string }).status, 'APPROVED');
+  });
 });

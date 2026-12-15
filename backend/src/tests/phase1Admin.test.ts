@@ -10,6 +10,7 @@ import { createAuditLogService } from '../modules/audit/auditLog.service.js';
 import {
   computePeriodLabel,
   createDocumentSequenceService,
+  DEFAULT_DOCUMENT_SEQUENCES,
   formatDocumentNumber,
 } from '../modules/document-sequences/documentSequence.service.js';
 import { createNotificationService } from '../modules/notifications/notification.service.js';
@@ -331,6 +332,73 @@ describe('Phase 1 Document Numbering Service', () => {
       results.map((r) => r.documentNumber),
       ['ENQ-2026-000001', 'ENQ-2026-000002', 'ENQ-2026-000003'],
     );
+  });
+
+  it('seeds missing default document sequences (including RFQ) without overwriting existing ones', async () => {
+    const store = new Map<string, any>([
+      [
+        'ENQUIRY',
+        {
+          id: 'seq-enq',
+          documentType: 'ENQUIRY',
+          prefix: 'CUSTOM-ENQ',
+          padding: 5,
+          resetCycle: 'CALENDAR_YEAR' as const,
+          currentPeriod: '2026',
+          nextNumber: 42,
+          isActive: true,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+          updatedAt: new Date('2026-01-01T00:00:00Z'),
+        },
+      ],
+    ]);
+
+    const service = createDocumentSequenceService({
+      now: () => new Date('2026-06-15T00:00:00Z'),
+      runInTransaction,
+      sequenceRepo: {
+        list: async () => Array.from(store.values()),
+        findByType: async (t) => store.get(t) ?? null,
+        findByTypeForUpdate: async (t) => store.get(t) ?? null,
+        upsert: async (input) => {
+          const rec = {
+            id: `seq-${input.documentType}`,
+            documentType: input.documentType,
+            prefix: input.prefix,
+            padding: input.padding,
+            resetCycle: input.resetCycle,
+            currentPeriod: input.currentPeriod,
+            nextNumber: input.nextNumber ?? 1,
+            isActive: input.isActive ?? true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          store.set(input.documentType, rec);
+          return rec;
+        },
+        advanceSequence: async (id, period, nextNumber) => {
+          for (const rec of store.values()) {
+            if (rec.id === id) {
+              rec.currentPeriod = period;
+              rec.nextNumber = nextNumber;
+              return rec;
+            }
+          }
+          throw new Error('Sequence not found');
+        },
+      },
+    });
+
+    const seeded = await service.ensureDefaultsSeeded();
+    assert.equal(seeded.length, DEFAULT_DOCUMENT_SEQUENCES.length);
+    assert.equal(store.get('ENQUIRY')?.prefix, 'CUSTOM-ENQ');
+    assert.equal(store.get('ENQUIRY')?.nextNumber, 42);
+    assert.equal(store.get('RFQ')?.prefix, 'RFQ');
+    assert.equal(store.get('RFQ')?.currentPeriod, '2026');
+    assert.equal(store.get('RFQ')?.isActive, true);
+
+    const allocated = await service.allocateNextNumber('RFQ');
+    assert.equal(allocated.documentNumber, 'RFQ-2026-000001');
   });
 });
 

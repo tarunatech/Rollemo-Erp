@@ -27,6 +27,7 @@ export const DEFAULT_ORGANIZATION_SEED: UpsertOrganizationInput = {
 
 export interface ActorContext {
   userId: string;
+  isSuperAdmin?: boolean;
   ipAddress?: string | null;
   userAgent?: string | null;
 }

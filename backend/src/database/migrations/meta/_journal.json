@@ -78,6 +78,20 @@
       "when": 1797231886777,
       "tag": "0010_phase2g_quotation_immutability",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797249320055,
+      "tag": "0011_exotic_tarantula",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797311927643,
+      "tag": "0012_phase2p_sales_orders",
+      "breakpoints": true
     }
   ]
 }

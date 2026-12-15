@@ -946,7 +946,7 @@ export class EngineeringRepository implements EngineeringRepositoryContract {
 
     if (!row) return null;
 
-    const [revisions, reviews] = await Promise.all([
+    const [revisions, rawReviews] = await Promise.all([
       this.listDrawingRevisions(rfqItemId, db),
       db
         .select()
@@ -955,10 +955,14 @@ export class EngineeringRepository implements EngineeringRepositoryContract {
         .orderBy(desc(dfmReviews.reviewCycleNumber), asc(dfmReviews.id)),
     ]);
 
-    const activeRaw = reviews.find(
-      (r) => !['APPROVED', 'REJECTED', 'CANCELLED', 'SUPERSEDED'].includes(r.status),
-    );
-    const activeReview = activeRaw ? await this.findReviewById(activeRaw.id, db) : null;
+    const hydratedReviews = (
+      await Promise.all(rawReviews.map((r) => this.findReviewById(r.id, db)))
+    ).filter((r): r is DfmReviewDetailRecord => r !== null);
+
+    const activeReview =
+      hydratedReviews.find(
+        (r) => !['APPROVED', 'REJECTED', 'CANCELLED', 'SUPERSEDED'].includes(r.status),
+      ) ?? null;
 
     return {
       item: row.item,
@@ -966,7 +970,7 @@ export class EngineeringRepository implements EngineeringRepositoryContract {
       customer: row.customer,
       enquiry: row.enquiry?.id ? row.enquiry : null,
       drawingRevisions: revisions,
-      reviews,
+      reviews: hydratedReviews,
       activeReview,
     };
   }

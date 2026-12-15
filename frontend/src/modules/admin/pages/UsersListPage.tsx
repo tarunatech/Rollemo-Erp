@@ -73,6 +73,8 @@ export function UsersListPage() {
     formState: { errors },
   } = useForm<CreateUserFormValues>({
     resolver: zodResolver(createUserSchema),
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: {
       email: '',
       password: '',
@@ -270,15 +272,15 @@ export function UsersListPage() {
         onClose={() => setCreateOpen(false)}
         title="Create User Account"
       >
-        <form onSubmit={(e) => void handleSubmit(handleCreateSubmit)(e)} className="space-y-4">
+        <form onSubmit={(e) => void handleSubmit(handleCreateSubmit)(e)} className="space-y-4" noValidate>
           <Input
-            label="Email Address"
+            label="Email Address *"
             type="email"
             error={errors.email?.message}
             {...register('email')}
           />
           <Input
-            label="Initial Password (min 12 chars)"
+            label="Initial Password (min 12 chars) *"
             type="password"
             error={errors.password?.message}
             {...register('password')}

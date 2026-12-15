@@ -29,8 +29,8 @@ export function Topbar() {
   };
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#E5E2DA] bg-white px-4 lg:px-6">
-      <div className="flex items-center gap-3">
+    <header className="flex h-14 min-w-0 shrink-0 items-center justify-between gap-2 border-b border-[#E5E2DA] bg-white px-4 lg:px-6">
+      <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={() => setMobileSidebarOpen(true)}
@@ -56,7 +56,7 @@ export function Topbar() {
         <Badge tone="gold">v1 Foundation</Badge>
       </div>
 
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="flex min-w-0 shrink-0 items-center gap-2.5 sm:gap-3">
         <select
           aria-label="Currency"
           value={currency}
@@ -68,10 +68,10 @@ export function Topbar() {
         </select>
 
         {user && (
-          <div className="flex items-center gap-2 border-l border-[#E5E2DA] pl-2.5">
-            <div className="hidden text-right leading-tight lg:block">
-              <div className="text-xs font-semibold text-[#1E1F22]">{user.email}</div>
-              <div className="text-[10px] font-medium text-[#5C5F66]">
+          <div className="flex min-w-0 items-center gap-2 border-l border-[#E5E2DA] pl-2.5">
+            <div className="hidden max-w-[200px] text-right leading-tight lg:block">
+              <div className="truncate text-xs font-semibold text-[#1E1F22]">{user.email}</div>
+              <div className="truncate text-[10px] font-medium text-[#5C5F66]">
                 {user.roles.map((r) => r.name).join(', ') || 'Authenticated User'}
               </div>
             </div>

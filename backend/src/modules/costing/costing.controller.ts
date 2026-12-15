@@ -27,6 +27,7 @@ function getActor(req: Request): ActorContext {
   }
   return {
     userId: req.user.id,
+    isSuperAdmin: req.user.roles.some((role) => role.code === 'SUPER_ADMIN'),
     ipAddress: req.ip ?? null,
     userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
   };

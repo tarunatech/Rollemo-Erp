@@ -10,9 +10,19 @@
   body {
     margin: 0;
     padding: 0;
+    overflow-x: clip;
     background-color: var(--rollamo-bg);
     color: var(--rollamo-text);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

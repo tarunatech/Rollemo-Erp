@@ -78,10 +78,45 @@ export function createDocumentSequenceService(deps: DocumentSequenceServiceDepen
   const runTx = deps.runInTransaction ?? withTransaction;
   const nowFn = deps.now ?? (() => new Date());
 
+  async function ensureDefaultsSeeded(): Promise<DocumentSequenceRecord[]> {
+    const existing = await repo.list();
+    const existingTypes = new Set(existing.map((s) => s.documentType));
+    const missing = DEFAULT_DOCUMENT_SEQUENCES.filter((d) => !existingTypes.has(d.documentType));
+
+    if (missing.length === 0) {
+      return existing;
+    }
+
+    const now = nowFn();
+    await runTx(async (tx) => {
+      for (const def of missing) {
+        const found = await repo.findByType(def.documentType, tx);
+        if (!found) {
+          await repo.upsert(
+            {
+              documentType: def.documentType,
+              prefix: def.prefix,
+              padding: def.padding,
+              resetCycle: def.resetCycle,
+              currentPeriod: computePeriodLabel(def.resetCycle, now),
+              nextNumber: 1,
+              isActive: true,
+            },
+            tx,
+          );
+        }
+      }
+    });
+
+    return repo.list();
+  }
+
   return {
     async listSequences(): Promise<DocumentSequenceRecord[]> {
       return repo.list();
     },
+
+    ensureDefaultsSeeded,
 
     async upsertSequence(
       input: UpsertDocumentSequenceInput,

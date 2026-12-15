@@ -98,6 +98,7 @@ export function VendorDetailPage() {
   const [contactEmail, setContactEmail] = useState('');
   const [contactMobile, setContactMobile] = useState('');
   const [contactPrimary, setContactPrimary] = useState(false);
+  const [contactErrors, setContactErrors] = useState<{ name?: string; email?: string }>({});
 
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [addressType, setAddressType] = useState<VendorAddressType>('BILLING');
@@ -106,6 +107,12 @@ export function VendorDetailPage() {
   const [addressState, setAddressState] = useState('');
   const [addressPin, setAddressPin] = useState('');
   const [addressDefault, setAddressDefault] = useState(false);
+  const [addressErrors, setAddressErrors] = useState<{
+    addressLine1?: string;
+    city?: string;
+    state?: string;
+    pinCode?: string;
+  }>({});
 
   const [docCategory, setDocCategory] = useState<VendorDocumentCategory>('GST_CERTIFICATE');
   const [bankModalOpen, setBankModalOpen] = useState(false);
@@ -113,6 +120,12 @@ export function VendorDetailPage() {
   const [accountHolderName, setAccountHolderName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [ifscCode, setIfscCode] = useState('');
+  const [bankErrors, setBankErrors] = useState<{
+    bankName?: string;
+    accountHolderName?: string;
+    accountNumber?: string;
+    ifscCode?: string;
+  }>({});
 
   if (isLoading) return <LoadingState label="Loading vendor profile..." />;
   if (isError || !vendor) {
@@ -132,7 +145,14 @@ export function VendorDetailPage() {
   };
 
   const handleAddContact = async () => {
-    if (!contactName.trim()) return;
+    const nextErrors: typeof contactErrors = {};
+    if (!contactName.trim()) nextErrors.name = 'Contact name is required';
+    if (contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) {
+      nextErrors.email = 'Enter a valid email address';
+    }
+    setContactErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     await addContact.mutateAsync({
       name: contactName.trim(),
       designation: contactDesignation.trim() || null,
@@ -148,12 +168,19 @@ export function VendorDetailPage() {
     setContactEmail('');
     setContactMobile('');
     setContactPrimary(false);
+    setContactErrors({});
     setContactModalOpen(false);
   };
 
   const handleAddAddress = async () => {
-    if (!addressLine1.trim() || !addressCity.trim() || !addressState.trim() || !addressPin.trim())
-      return;
+    const nextErrors: typeof addressErrors = {};
+    if (!addressLine1.trim()) nextErrors.addressLine1 = 'Address line 1 is required';
+    if (!addressCity.trim()) nextErrors.city = 'City is required';
+    if (!addressState.trim()) nextErrors.state = 'State is required';
+    if (!addressPin.trim()) nextErrors.pinCode = 'PIN code is required';
+    setAddressErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     await addAddress.mutateAsync({
       addressType,
       addressLine1: addressLine1.trim(),
@@ -170,6 +197,7 @@ export function VendorDetailPage() {
     setAddressState('');
     setAddressPin('');
     setAddressDefault(false);
+    setAddressErrors({});
     setAddressModalOpen(false);
   };
 
@@ -189,8 +217,14 @@ export function VendorDetailPage() {
   };
 
   const handleAddBank = async () => {
-    if (!bankName.trim() || !accountHolderName.trim() || !accountNumber.trim() || !ifscCode.trim())
-      return;
+    const nextErrors: typeof bankErrors = {};
+    if (!bankName.trim()) nextErrors.bankName = 'Bank name is required';
+    if (!accountHolderName.trim()) nextErrors.accountHolderName = 'Account holder name is required';
+    if (!accountNumber.trim()) nextErrors.accountNumber = 'Account number is required';
+    if (!ifscCode.trim()) nextErrors.ifscCode = 'IFSC code is required';
+    setBankErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     await addBankAccount.mutateAsync({
       bankName: bankName.trim(),
       accountHolderName: accountHolderName.trim(),
@@ -202,6 +236,7 @@ export function VendorDetailPage() {
     setAccountHolderName('');
     setAccountNumber('');
     setIfscCode('');
+    setBankErrors({});
     setBankModalOpen(false);
   };
 
@@ -318,7 +353,7 @@ export function VendorDetailPage() {
           ) : (
             <div className="divide-y divide-[#E5E2DA]">
               {vendor.contacts.map((c) => (
-                <div key={c.id} className="flex items-center justify-between py-3">
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 font-semibold text-[#1E1F22]">
                       <Phone className="h-3.5 w-3.5 text-[#5C5F66]" />
@@ -367,7 +402,7 @@ export function VendorDetailPage() {
           ) : (
             <div className="divide-y divide-[#E5E2DA]">
               {vendor.addresses.map((a) => (
-                <div key={a.id} className="flex items-center justify-between py-3">
+                <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2 font-semibold text-[#1E1F22]">
                       <MapPin className="h-3.5 w-3.5 text-[#5C5F66]" />
@@ -476,7 +511,7 @@ export function VendorDetailPage() {
             ) : (
               <div className="divide-y divide-[#E5E2DA]">
                 {vendor.bankAccounts.map((b) => (
-                  <div key={b.id} className="flex items-center justify-between py-3">
+                  <div key={b.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <div>
                       <div className="font-semibold text-[#1E1F22]">
                         {b.bankName} · {b.accountHolderName}
@@ -507,7 +542,7 @@ export function VendorDetailPage() {
           title={`Vendor Documents (${vendor.documents.length})`}
           actions={
             canUploadDocs && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   aria-label="Document Category"
                   value={docCategory}
@@ -539,7 +574,7 @@ export function VendorDetailPage() {
           ) : (
             <div className="divide-y divide-[#E5E2DA]">
               {vendor.documents.map((doc) => (
-                <div key={doc.id} className="flex items-center justify-between py-3">
+                <div key={doc.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="flex items-center gap-2.5">
                     <FileText className="h-4 w-4 text-[#5C5F66]" />
                     <div>
@@ -590,7 +625,7 @@ export function VendorDetailPage() {
             <div className="divide-y divide-[#E5E2DA]">
               {vendor.activityHistory.map((item) => (
                 <div key={item.id} className="py-3 text-xs">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="gold">{item.action}</Badge>
                     <span className="font-medium text-[#1E1F22]">
                       {item.actorEmail || 'System'}
@@ -634,14 +669,37 @@ export function VendorDetailPage() {
 
       <Modal
         open={contactModalOpen}
-        onClose={() => setContactModalOpen(false)}
+        onClose={() => {
+          setContactErrors({});
+          setContactModalOpen(false);
+        }}
         title="Add Vendor Contact"
       >
-        <div className="space-y-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleAddContact();
+          }}
+          className="space-y-3"
+          noValidate
+        >
           <Input
             label="Contact Name *"
             value={contactName}
-            onChange={(e) => setContactName(e.target.value)}
+            error={contactErrors.name}
+            onBlur={() =>
+              setContactErrors((prev) => ({
+                ...prev,
+                name: contactName.trim() ? undefined : 'Contact name is required',
+              }))
+            }
+            onChange={(e) => {
+              const val = e.target.value;
+              setContactName(val);
+              if (contactErrors.name && val.trim()) {
+                setContactErrors((prev) => ({ ...prev, name: undefined }));
+              }
+            }}
           />
           <Input
             label="Designation"
@@ -652,7 +710,13 @@ export function VendorDetailPage() {
             label="Email"
             type="email"
             value={contactEmail}
-            onChange={(e) => setContactEmail(e.target.value)}
+            error={contactErrors.email}
+            onChange={(e) => {
+              setContactEmail(e.target.value);
+              if (contactErrors.email) {
+                setContactErrors((prev) => ({ ...prev, email: undefined }));
+              }
+            }}
           />
           <Input
             label="Mobile"
@@ -669,26 +733,39 @@ export function VendorDetailPage() {
             Set as Primary Contact
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setContactModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setContactErrors({});
+                setContactModalOpen(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              isLoading={addContact.isPending}
-              onClick={() => void handleAddContact()}
-            >
+            <Button type="submit" variant="primary" isLoading={addContact.isPending}>
               Save Contact
             </Button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       <Modal
         open={addressModalOpen}
-        onClose={() => setAddressModalOpen(false)}
+        onClose={() => {
+          setAddressErrors({});
+          setAddressModalOpen(false);
+        }}
         title="Add Vendor Address"
       >
-        <div className="space-y-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleAddAddress();
+          }}
+          className="space-y-3"
+          noValidate
+        >
           <Select
             label="Address Type"
             value={addressType}
@@ -703,20 +780,76 @@ export function VendorDetailPage() {
           <Input
             label="Address Line 1 *"
             value={addressLine1}
-            onChange={(e) => setAddressLine1(e.target.value)}
+            error={addressErrors.addressLine1}
+            onBlur={() =>
+              setAddressErrors((prev) => ({
+                ...prev,
+                addressLine1: addressLine1.trim() ? undefined : 'Address line 1 is required',
+              }))
+            }
+            onChange={(e) => {
+              const val = e.target.value;
+              setAddressLine1(val);
+              if (addressErrors.addressLine1 && val.trim()) {
+                setAddressErrors((prev) => ({ ...prev, addressLine1: undefined }));
+              }
+            }}
           />
           <div className="grid grid-cols-2 gap-3">
-            <Input label="City *" value={addressCity} onChange={(e) => setAddressCity(e.target.value)} />
+            <Input
+              label="City *"
+              value={addressCity}
+              error={addressErrors.city}
+              onBlur={() =>
+                setAddressErrors((prev) => ({
+                  ...prev,
+                  city: addressCity.trim() ? undefined : 'City is required',
+                }))
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                setAddressCity(val);
+                if (addressErrors.city && val.trim()) {
+                  setAddressErrors((prev) => ({ ...prev, city: undefined }));
+                }
+              }}
+            />
             <Input
               label="State *"
               value={addressState}
-              onChange={(e) => setAddressState(e.target.value)}
+              error={addressErrors.state}
+              onBlur={() =>
+                setAddressErrors((prev) => ({
+                  ...prev,
+                  state: addressState.trim() ? undefined : 'State is required',
+                }))
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                setAddressState(val);
+                if (addressErrors.state && val.trim()) {
+                  setAddressErrors((prev) => ({ ...prev, state: undefined }));
+                }
+              }}
             />
           </div>
           <Input
             label="PIN Code *"
             value={addressPin}
-            onChange={(e) => setAddressPin(e.target.value)}
+            error={addressErrors.pinCode}
+            onBlur={() =>
+              setAddressErrors((prev) => ({
+                ...prev,
+                pinCode: addressPin.trim() ? undefined : 'PIN code is required',
+              }))
+            }
+            onChange={(e) => {
+              const val = e.target.value;
+              setAddressPin(val);
+              if (addressErrors.pinCode && val.trim()) {
+                setAddressErrors((prev) => ({ ...prev, pinCode: undefined }));
+              }
+            }}
           />
           <label className="flex items-center gap-2 text-xs font-medium">
             <input
@@ -728,56 +861,130 @@ export function VendorDetailPage() {
             Default for Address Type
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setAddressModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setAddressErrors({});
+                setAddressModalOpen(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              isLoading={addAddress.isPending}
-              onClick={() => void handleAddAddress()}
-            >
+            <Button type="submit" variant="primary" isLoading={addAddress.isPending}>
               Save Address
             </Button>
           </div>
-        </div>
+        </form>
       </Modal>
 
       <Modal
         open={bankModalOpen}
-        onClose={() => setBankModalOpen(false)}
+        onClose={() => {
+          setBankErrors({});
+          setBankModalOpen(false);
+        }}
         title="Add Vendor Bank Account"
       >
-        <div className="space-y-3">
-          <Input label="Bank Name *" value={bankName} onChange={(e) => setBankName(e.target.value)} />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleAddBank();
+          }}
+          className="space-y-3"
+          noValidate
+        >
+          <Input
+            label="Bank Name *"
+            value={bankName}
+            error={bankErrors.bankName}
+            onBlur={() =>
+              setBankErrors((prev) => ({
+                ...prev,
+                bankName: bankName.trim() ? undefined : 'Bank name is required',
+              }))
+            }
+            onChange={(e) => {
+              const val = e.target.value;
+              setBankName(val);
+              if (bankErrors.bankName && val.trim()) {
+                setBankErrors((prev) => ({ ...prev, bankName: undefined }));
+              }
+            }}
+          />
           <Input
             label="Account Holder Name *"
             value={accountHolderName}
-            onChange={(e) => setAccountHolderName(e.target.value)}
+            error={bankErrors.accountHolderName}
+            onBlur={() =>
+              setBankErrors((prev) => ({
+                ...prev,
+                accountHolderName: accountHolderName.trim()
+                  ? undefined
+                  : 'Account holder name is required',
+              }))
+            }
+            onChange={(e) => {
+              const val = e.target.value;
+              setAccountHolderName(val);
+              if (bankErrors.accountHolderName && val.trim()) {
+                setBankErrors((prev) => ({ ...prev, accountHolderName: undefined }));
+              }
+            }}
           />
           <Input
             label="Account Number *"
             value={accountNumber}
-            onChange={(e) => setAccountNumber(e.target.value)}
+            error={bankErrors.accountNumber}
+            onBlur={() =>
+              setBankErrors((prev) => ({
+                ...prev,
+                accountNumber: accountNumber.trim() ? undefined : 'Account number is required',
+              }))
+            }
+            onChange={(e) => {
+              const val = e.target.value;
+              setAccountNumber(val);
+              if (bankErrors.accountNumber && val.trim()) {
+                setBankErrors((prev) => ({ ...prev, accountNumber: undefined }));
+              }
+            }}
           />
           <Input
             label="IFSC Code *"
             placeholder="HDFC0001234"
             value={ifscCode}
-            onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
+            error={bankErrors.ifscCode}
+            onBlur={() =>
+              setBankErrors((prev) => ({
+                ...prev,
+                ifscCode: ifscCode.trim() ? undefined : 'IFSC code is required',
+              }))
+            }
+            onChange={(e) => {
+              const val = e.target.value.toUpperCase();
+              setIfscCode(val);
+              if (bankErrors.ifscCode && val.trim()) {
+                setBankErrors((prev) => ({ ...prev, ifscCode: undefined }));
+              }
+            }}
           />
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setBankModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setBankErrors({});
+                setBankModalOpen(false);
+              }}
+            >
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              isLoading={addBankAccount.isPending}
-              onClick={() => void handleAddBank()}
-            >
+            <Button type="submit" variant="primary" isLoading={addBankAccount.isPending}>
               Save Bank Account
             </Button>
           </div>
-        </div>
+        </form>
       </Modal>
     </div>
   );

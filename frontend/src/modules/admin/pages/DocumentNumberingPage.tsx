@@ -1,4 +1,4 @@
-import { Edit2, Hash } from 'lucide-react';
+import { Edit2, Hash, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { ROUTES } from '@/app/router/routes';
 import { PageHeader } from '@/components/common';
@@ -40,36 +40,91 @@ export function DocumentNumberingPage() {
   const { data, isLoading, isError, error, refetch } = useDocumentSequencesQuery();
   const upsertMutation = useUpsertDocumentSequenceMutation();
 
+  const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DocumentSequenceItem | null>(null);
+  const [documentType, setDocumentType] = useState('');
   const [prefix, setPrefix] = useState('');
   const [padding, setPadding] = useState(6);
   const [resetCycle, setResetCycle] = useState<DocumentResetCycle>('CALENDAR_YEAR');
-  const [currentPeriod, setCurrentPeriod] = useState('2026');
+  const [currentPeriod, setCurrentPeriod] = useState(String(new Date().getUTCFullYear()));
   const [nextNumber, setNextNumber] = useState(1);
   const [isActive, setIsActive] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState<{
+    documentType?: string;
+    prefix?: string;
+    padding?: string;
+    currentPeriod?: string;
+    nextNumber?: string;
+  }>({});
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setEditing(null);
+    setFieldErrors({});
+  };
+
+  const openCreate = () => {
+    setEditing(null);
+    setDocumentType('');
+    setPrefix('');
+    setPadding(6);
+    setResetCycle('CALENDAR_YEAR');
+    setCurrentPeriod(String(new Date().getUTCFullYear()));
+    setNextNumber(1);
+    setIsActive(true);
+    setFieldErrors({});
+    setModalOpen(true);
+  };
 
   const openEdit = (item: DocumentSequenceItem) => {
     setEditing(item);
+    setDocumentType(item.documentType);
     setPrefix(item.prefix);
     setPadding(item.padding);
     setResetCycle(item.resetCycle);
     setCurrentPeriod(item.currentPeriod);
     setNextNumber(item.nextNumber);
     setIsActive(item.isActive);
+    setFieldErrors({});
+    setModalOpen(true);
+  };
+
+  const validateFields = () => {
+    const nextErrors: typeof fieldErrors = {};
+    if (!editing && !documentType.trim()) {
+      nextErrors.documentType = 'Document type is required';
+    }
+    if (!prefix.trim()) {
+      nextErrors.prefix = 'Prefix is required';
+    }
+    if (!Number.isInteger(padding) || padding < 1 || padding > 12) {
+      nextErrors.padding = 'Zero padding must be between 1 and 12';
+    }
+    if (!currentPeriod.trim()) {
+      nextErrors.currentPeriod = 'Current period is required';
+    }
+    if (!Number.isInteger(nextNumber) || nextNumber < 1) {
+      nextErrors.nextNumber = 'Next sequence number must be at least 1';
+    }
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
   };
 
   const handleSave = async () => {
-    if (!editing) return;
+    if (!validateFields()) return;
+    const normalizedType = (editing ? editing.documentType : documentType).trim().toUpperCase();
+    const normalizedPrefix = prefix.trim().toUpperCase();
+    const normalizedPeriod = currentPeriod.trim();
     await upsertMutation.mutateAsync({
-      documentType: editing.documentType,
-      prefix,
+      documentType: normalizedType,
+      prefix: normalizedPrefix,
       padding,
       resetCycle,
-      currentPeriod,
+      currentPeriod: normalizedPeriod,
       nextNumber,
       isActive,
     });
-    setEditing(null);
+    closeModal();
   };
 
   const columns: TableColumn<DocumentSequenceItem>[] = [
@@ -139,7 +194,21 @@ export function DocumentNumberingPage() {
 
       <Card
         title="Configured Sequences"
-        actions={<Hash className="h-4 w-4 text-[#5C5F66]" />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && (
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
+                onClick={openCreate}
+              >
+                Add Sequence
+              </Button>
+            )}
+            <Hash className="h-4 w-4 text-[#5C5F66]" />
+          </div>
+        }
       >
         {isLoading ? (
           <LoadingState label="Loading document sequences..." />
@@ -154,27 +223,84 @@ export function DocumentNumberingPage() {
       </Card>
 
       <Modal
-        open={Boolean(editing)}
-        onClose={() => setEditing(null)}
-        title={`Configure ${editing?.documentType.replace(/_/g, ' ') ?? ''}`}
+        open={modalOpen}
+        onClose={closeModal}
+        title={
+          editing
+            ? `Configure ${editing.documentType.replace(/_/g, ' ')}`
+            : 'Add Document Sequence'
+        }
       >
-        <div className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave();
+          }}
+          className="space-y-4"
+          noValidate
+        >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {!editing && (
+              <Input
+                label="Document Type *"
+                placeholder="e.g. RFQ"
+                value={documentType}
+                error={fieldErrors.documentType}
+                onBlur={() =>
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    documentType: documentType.trim() ? undefined : 'Document type is required',
+                  }))
+                }
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase().replace(/\s+/g, '_');
+                  setDocumentType(val);
+                  if (fieldErrors.documentType && val.trim()) {
+                    setFieldErrors((prev) => ({ ...prev, documentType: undefined }));
+                  }
+                }}
+              />
+            )}
             <Input
-              label="Prefix"
+              label="Prefix *"
+              placeholder="e.g. RFQ"
               value={prefix}
-              onChange={(e) => setPrefix(e.target.value.toUpperCase())}
+              error={fieldErrors.prefix}
+              onBlur={() =>
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  prefix: prefix.trim() ? undefined : 'Prefix is required',
+                }))
+              }
+              onChange={(e) => {
+                const val = e.target.value.toUpperCase();
+                setPrefix(val);
+                if (fieldErrors.prefix && val.trim()) {
+                  setFieldErrors((prev) => ({ ...prev, prefix: undefined }));
+                }
+              }}
             />
             <Input
-              label="Zero Padding (1-12)"
+              label="Zero Padding (1-12) *"
               type="number"
               min={1}
               max={12}
               value={padding}
-              onChange={(e) => setPadding(Number(e.target.value))}
+              error={fieldErrors.padding}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setPadding(val);
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  padding:
+                    Number.isInteger(val) && val >= 1 && val <= 12
+                      ? undefined
+                      : 'Zero padding must be between 1 and 12',
+                }));
+              }}
             />
             <Select
-              label="Reset Cycle"
+              label="Reset Cycle *"
               value={resetCycle}
               onChange={(e) => setResetCycle(e.target.value as DocumentResetCycle)}
               options={[
@@ -184,19 +310,43 @@ export function DocumentNumberingPage() {
               ]}
             />
             <Input
-              label="Current Period"
+              label="Current Period *"
               value={currentPeriod}
-              onChange={(e) => setCurrentPeriod(e.target.value)}
+              error={fieldErrors.currentPeriod}
+              onBlur={() =>
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  currentPeriod: currentPeriod.trim() ? undefined : 'Current period is required',
+                }))
+              }
+              onChange={(e) => {
+                const val = e.target.value;
+                setCurrentPeriod(val);
+                if (fieldErrors.currentPeriod && val.trim()) {
+                  setFieldErrors((prev) => ({ ...prev, currentPeriod: undefined }));
+                }
+              }}
             />
             <Input
-              label="Next Sequence Number"
+              label="Next Sequence Number *"
               type="number"
               min={1}
               value={nextNumber}
-              onChange={(e) => setNextNumber(Number(e.target.value))}
+              error={fieldErrors.nextNumber}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setNextNumber(val);
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  nextNumber:
+                    Number.isInteger(val) && val >= 1
+                      ? undefined
+                      : 'Next sequence number must be at least 1',
+                }));
+              }}
             />
             <Select
-              label="Status"
+              label="Status *"
               value={isActive ? 'true' : 'false'}
               onChange={(e) => setIsActive(e.target.value === 'true')}
               options={[
@@ -207,18 +357,18 @@ export function DocumentNumberingPage() {
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setEditing(null)}>
+            <Button type="button" variant="outline" onClick={closeModal}>
               Cancel
             </Button>
             <Button
+              type="submit"
               variant="primary"
               isLoading={upsertMutation.isPending}
-              onClick={() => void handleSave()}
             >
               Save Configuration
             </Button>
           </div>
-        </div>
+        </form>
       </Modal>
     </div>
   );

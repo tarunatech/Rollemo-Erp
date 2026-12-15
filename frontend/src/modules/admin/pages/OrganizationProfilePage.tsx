@@ -59,6 +59,8 @@ export function OrganizationProfilePage() {
     formState: { errors, isDirty },
   } = useForm<OrganizationFormValues>({
     resolver: zodResolver(organizationFormSchema),
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: {
       name: '',
       legalName: '',
@@ -144,7 +146,7 @@ export function OrganizationProfilePage() {
         }
       />
 
-      <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-6">
+      <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-6" noValidate>
         <Card
           title="Identity & Registration"
           subtitle="Primary legal and tax identifiers"
@@ -152,19 +154,19 @@ export function OrganizationProfilePage() {
         >
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             <Input
-              label="Organization Name"
+              label="Organization Name *"
               error={errors.name?.message}
               disabled={!canManage}
               {...register('name')}
             />
             <Input
-              label="Legal Name"
+              label="Legal Name *"
               error={errors.legalName?.message}
               disabled={!canManage}
               {...register('legalName')}
             />
             <Input
-              label="Organization Code"
+              label="Organization Code *"
               error={errors.code?.message}
               disabled={!canManage}
               {...register('code')}
@@ -177,7 +179,7 @@ export function OrganizationProfilePage() {
               {...register('gstin')}
             />
             <Select
-              label="Default Currency"
+              label="Default Currency *"
               disabled={!canManage}
               options={[
                 { value: 'INR', label: 'INR (₹)' },
@@ -187,7 +189,7 @@ export function OrganizationProfilePage() {
               {...register('defaultCurrency')}
             />
             <Select
-              label="Timezone"
+              label="Timezone *"
               disabled={!canManage}
               options={[
                 { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST)' },
@@ -222,7 +224,7 @@ export function OrganizationProfilePage() {
               {...register('state')}
             />
             <Input
-              label="Country"
+              label="Country *"
               error={errors.country?.message}
               disabled={!canManage}
               {...register('country')}

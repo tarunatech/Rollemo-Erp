@@ -85,6 +85,8 @@ export function EmployeesListPage() {
     formState: { errors },
   } = useForm<EmployeeFormValues>({
     resolver: zodResolver(employeeFormSchema),
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: {
       employeeCode: '',
       firstName: '',
@@ -301,10 +303,10 @@ export function EmployeesListPage() {
         onClose={() => setModalOpen(false)}
         title={editingEmployee ? `Edit ${editingEmployee.employeeCode}` : 'Add Employee Profile'}
       >
-        <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-4">
+        <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-4" noValidate>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input
-              label="Employee Code"
+              label="Employee Code *"
               error={errors.employeeCode?.message}
               {...register('employeeCode')}
             />
@@ -319,12 +321,12 @@ export function EmployeesListPage() {
               {...register('employmentStatus')}
             />
             <Input
-              label="First Name"
+              label="First Name *"
               error={errors.firstName?.message}
               {...register('firstName')}
             />
             <Input
-              label="Last Name"
+              label="Last Name *"
               error={errors.lastName?.message}
               {...register('lastName')}
             />

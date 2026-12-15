@@ -26,6 +26,8 @@ export function VendorCreatePage() {
     formState: { errors, isDirty },
   } = useForm<CreateVendorFormValues>({
     resolver: zodResolver(createVendorFormSchema) as never,
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: {
       legalName: '',
       displayName: '',
@@ -125,7 +127,7 @@ export function VendorCreatePage() {
         ]}
       />
 
-      <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-6">
+      <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-6" noValidate>
         <Card title="1. Basic Information" subtitle="Legal identity and classification">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             <Input

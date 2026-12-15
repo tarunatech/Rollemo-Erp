@@ -32,6 +32,8 @@ export function VendorEditPage() {
     formState: { errors, isDirty },
   } = useForm<EditVendorFormValues>({
     resolver: zodResolver(editVendorFormSchema) as never,
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
   });
 
   useEffect(() => {
@@ -110,7 +112,7 @@ export function VendorEditPage() {
         ]}
       />
 
-      <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-6">
+      <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-6" noValidate>
         <Card title="Basic Information">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Input

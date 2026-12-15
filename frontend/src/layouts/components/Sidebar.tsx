@@ -21,7 +21,10 @@ export function Sidebar() {
   const user = useAuthStore((s) => s.user);
 
   const renderLinks = () => (
-    <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Primary Navigation">
+    <nav
+      className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-4"
+      aria-label="Primary Navigation"
+    >
       {NAV_GROUPS.map((group) => {
         const items = MODULE_NAVIGATION.filter((item) => {
           if (item.group !== group) return false;
@@ -77,12 +80,12 @@ export function Sidebar() {
 
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#2A2C30] bg-[#1E1F22] text-white transition-all duration-200 lg:static',
+          'fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#2A2C30] bg-[#1E1F22] text-white transition-all duration-200 lg:sticky lg:top-0 lg:bottom-auto lg:left-auto lg:h-screen lg:shrink-0',
           sidebarCollapsed ? 'lg:w-16' : 'lg:w-64',
           mobileSidebarOpen ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0',
         )}
       >
-        <div className="flex h-14 items-center justify-between border-b border-[#2A2C30] px-4">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#2A2C30] px-4">
           <div className="flex items-center gap-2.5 overflow-hidden">
             <svg
               viewBox="0 0 32 32"

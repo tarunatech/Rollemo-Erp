@@ -1901,4 +1901,37 @@ describe('Phase 2G.3 — Revisions, Concurrent Serialization, Engineering Invali
       (err: unknown) => err instanceof ApiError && err.statusCode === 409 && /reconciliation/i.test(err.message),
     );
   });
+
+  it('allows SUPER_ADMIN self-approval on quotations while keeping non-SUPER_ADMIN blocked', async () => {
+    const harness = new InMemoryQuotationHarness();
+    const service = harness.createService();
+
+    const quote = await service.createQuotation(
+      {
+        customerId: CUST_A_ID,
+        items: [{ rfqItemId: ITEM_1_ID, costingQuantityBreakId: QB_1_ID, hsnSacCode: '87089900', gstRatePct: '18.0000' }],
+        terms: STANDARD_TERMS,
+      },
+      { userId: APPROVER_USER_ID },
+    );
+    await service.submitQuotationForApproval(quote.header.id, {}, { userId: APPROVER_USER_ID });
+
+    await assert.rejects(
+      () => service.approveQuotation(quote.header.id, {}, { userId: APPROVER_USER_ID }),
+      (err: unknown) => err instanceof ApiError && err.statusCode === 403 && /Submitter cannot approve/i.test(err.message),
+    );
+
+    const existingApprover = harness.users.get(APPROVER_USER_ID)!;
+    const superAdminUser: AuthenticatedUser = {
+      ...existingApprover,
+      roles: [{ id: 'role-sa', code: 'SUPER_ADMIN', name: 'Super Admin' }],
+    };
+    harness.users.set(APPROVER_USER_ID, superAdminUser);
+    const approved = await service.approveQuotation(
+      quote.header.id,
+      { approvalNotes: 'Super Admin self-approval' },
+      { userId: APPROVER_USER_ID, authenticatedUser: superAdminUser },
+    );
+    assert.equal(approved.header.status, 'APPROVED');
+  });
 });
