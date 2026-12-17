@@ -98,7 +98,8 @@ export const QUERY_KEYS = {
       slice: (token: string, params?: Record<string, unknown>) =>
         ["item-master-import-preview", token, params ?? {}] as const,
     },
-    customers: {
+  },
+  customers: {
       ...createModuleQueryKeys("customers"),
       contacts: (customerId: string, filters?: Record<string, unknown>) =>
         ["customers", "contacts", customerId, filters ?? {}] as const,
@@ -193,5 +194,20 @@ export const QUERY_KEYS = {
       byCustomer: (customerId: string) =>
         ["sales-orders", "by-customer", customerId] as const,
     },
-  },
+    boms: {
+      ...createModuleQueryKeys("boms"),
+      revisions: (bomId: string) => ["boms", "revisions", bomId] as const,
+      revisionDetail: (bomId: string, revisionId: string) =>
+        ["boms", "revision-detail", bomId, revisionId] as const,
+      lines: (bomId: string, revisionId: string) =>
+        ["boms", "lines", bomId, revisionId] as const,
+      tree: (bomId: string, revisionId: string, qty?: string, maxDepth?: number) =>
+        ["boms", "tree", bomId, revisionId, qty ?? "1.0000", maxDepth ?? 20] as const,
+      explosion: (bomId: string, revisionId: string, qty?: string, maxDepth?: number) =>
+        ["boms", "explosion", bomId, revisionId, qty ?? "1.0000", maxDepth ?? 20] as const,
+      whereUsedPart: (partId: string, includeHistorical?: boolean, maxDepth?: number) =>
+        ["boms", "where-used", "part", partId, Boolean(includeHistorical), maxDepth ?? 20] as const,
+      whereUsedMaterialSize: (sizeId: string, includeHistorical?: boolean, maxDepth?: number) =>
+        ["boms", "where-used", "size", sizeId, Boolean(includeHistorical), maxDepth ?? 20] as const,
+    },
 } as const;

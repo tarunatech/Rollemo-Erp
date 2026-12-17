@@ -92,6 +92,20 @@
       "when": 1797311927643,
       "tag": "0012_phase2p_sales_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797424513467,
+      "tag": "0013_bom_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797425040099,
+      "tag": "0014_bom_active_revision_deferred",
+      "breakpoints": true
     }
   ]
 }

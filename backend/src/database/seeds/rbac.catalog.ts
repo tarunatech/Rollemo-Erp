@@ -205,6 +205,14 @@ export const INITIAL_PERMISSIONS: readonly SeedPermissionDef[] = [
   perm('item_master', 'parts', 'create', 'Create part master records'),
   perm('item_master', 'parts', 'update', 'Update part master records'),
   perm('item_master', 'master_data', 'import', 'Import raw material and part master data from Excel'),
+
+  // BOM Management Permissions
+  perm('bom', 'header', 'view', 'View Bills of Materials and revision details'),
+  perm('bom', 'header', 'create', 'Create Bills of Materials and draft lines'),
+  perm('bom', 'header', 'update', 'Update draft Bills of Materials and draft lines'),
+  perm('bom', 'header', 'deactivate', 'Deactivate or reactivate Bills of Materials'),
+  perm('bom', 'revision', 'create', 'Create new draft BOM revisions'),
+  perm('bom', 'revision', 'activate', 'Activate draft BOM revisions'),
 ] as const;
 
 export const INITIAL_ROLES: readonly SeedRoleDef[] = [
@@ -224,6 +232,12 @@ export const INITIAL_ROLES: readonly SeedRoleDef[] = [
       'dashboard.overview.read',
       'rfqs.records.read',
       'engineering.dfm.read',
+      'bom.header.view',
+      'bom.header.create',
+      'bom.header.update',
+      'bom.header.deactivate',
+      'bom.revision.create',
+      'bom.revision.activate',
       'sales.orders.read',
       'sales_orders.records.read',
       'sales_orders.delivery_schedules.read',
@@ -259,6 +273,7 @@ export const INITIAL_ROLES: readonly SeedRoleDef[] = [
       'rfqs.records.read',
       'engineering.dfm.read',
       'engineering.dfm.approve',
+      'bom.header.view',
       'production.orders.read',
       'inventory.stock.read',
       'subcontracting.orders.read',

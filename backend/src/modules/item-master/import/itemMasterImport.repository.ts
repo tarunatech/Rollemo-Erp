@@ -42,9 +42,9 @@ export interface ExistingPartRow {
   drawingRevisionDate: string | null;
   codeNumber: string | null;
   partDescription: string;
-  rawMaterialId: string;
-  rawMaterialSizeId: string;
-  weightPerPieceKg: string;
+  rawMaterialId: string | null;
+  rawMaterialSizeId: string | null;
+  weightPerPieceKg: string | null;
   isActive: boolean;
 }
 

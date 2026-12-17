@@ -29,6 +29,7 @@ export const DEFAULT_DOCUMENT_SEQUENCES: ReadonlyArray<{
   { documentType: 'DELIVERY_CHALLAN', prefix: 'DC', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'INVOICE', prefix: 'INV', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'VENDOR', prefix: 'VND', padding: 5, resetCycle: 'NONE' },
+  { documentType: 'BOM', prefix: 'BOM', padding: 6, resetCycle: 'CALENDAR_YEAR' },
 ];
 
 export function computePeriodLabel(

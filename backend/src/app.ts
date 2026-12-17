@@ -15,6 +15,7 @@ import {
 } from './modules/admin/index.js';
 import { auditLogRoutes } from './modules/audit/index.js';
 import { authRoutes } from './modules/auth/index.js';
+import { bomRoutes } from './modules/bom/index.js';
 import { customerRoutes } from './modules/customers/index.js';
 import { documentRoutes } from './modules/documents/index.js';
 import { documentSequenceRoutes } from './modules/document-sequences/index.js';
@@ -91,6 +92,7 @@ export function createApp() {
   apiV1Router.use('/item-master/raw-materials', rawMaterialRoutes);
   apiV1Router.use('/item-master/parts', partRoutes);
   apiV1Router.use('/item-master/import', itemMasterImportRoutes);
+  apiV1Router.use('/boms', bomRoutes);
 
   app.use(appConfig.apiPrefix, apiV1Router);
 

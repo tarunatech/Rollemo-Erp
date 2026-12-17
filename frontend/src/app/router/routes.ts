@@ -90,4 +90,17 @@ export const ROUTES = {
   itemMasterPartDetail: (id: string) =>
     `/item-master/parts/${encodeURIComponent(id)}`,
   ITEM_MASTER_IMPORT: '/item-master/import',
+  BOMS: '/boms',
+  BOM_CREATE: '/boms/new',
+  BOM_DETAIL: '/boms/:bomId',
+  bomDetail: (bomId: string) => `/boms/${encodeURIComponent(bomId)}`,
+  BOM_WHERE_USED: '/boms/where-used',
+  bomWhereUsed: (params?: { type?: 'part' | 'size'; id?: string }) => {
+    if (!params?.type && !params?.id) return '/boms/where-used';
+    const qs = new URLSearchParams();
+    if (params.type) qs.set('type', params.type);
+    if (params.id) qs.set('id', params.id);
+    const str = qs.toString();
+    return str ? `/boms/where-used?${str}` : '/boms/where-used';
+  },
 } as const;

@@ -214,7 +214,22 @@ export function createPartsService(deps: PartsServiceDependencies = {}) {
           const effectiveSizeId = input.rawMaterialSizeId ?? existing.rawMaterialSizeId;
 
           if (materialOrSizeChanged) {
+            if (!effectiveMaterialId || !effectiveSizeId) {
+              throw ApiError.badRequest(
+                'Both rawMaterialId and rawMaterialSizeId must be provided together',
+              );
+            }
             await validateMaterialAndSizePair(effectiveMaterialId, effectiveSizeId, tx);
+          }
+
+          if (input.isActive === false && existing.isActive) {
+            await partRepo.acquireBomDependencyGraphLock?.(tx);
+            const activeBomRefs = (await partRepo.countActiveBomReferences?.(id, tx)) ?? 0;
+            if (activeBomRefs > 0) {
+              throw ApiError.conflict(
+                'Cannot deactivate part because it is referenced by an ACTIVE BOM',
+              );
+            }
           }
 
           const updated = await partRepo.update(

@@ -219,3 +219,27 @@ export const LazyItemMasterImportPage = lazy(() =>
     default: m.ItemMasterImportPage,
   })),
 );
+
+export const LazyBomsListPage = lazy(() =>
+  import('@/modules/bom/pages/BomsListPage').then((m) => ({
+    default: m.BomsListPage,
+  })),
+);
+
+export const LazyBomCreatePage = lazy(() =>
+  import('@/modules/bom/pages/BomCreatePage').then((m) => ({
+    default: m.BomCreatePage,
+  })),
+);
+
+export const LazyBomDetailPage = lazy(() =>
+  import('@/modules/bom/pages/BomDetailPage').then((m) => ({
+    default: m.BomDetailPage,
+  })),
+);
+
+export const LazyBomWhereUsedPage = lazy(() =>
+  import('@/modules/bom/pages/BomWhereUsedPage').then((m) => ({
+    default: m.BomWhereUsedPage,
+  })),
+);

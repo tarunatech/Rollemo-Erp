@@ -185,19 +185,21 @@ export interface PartWithMaterialSummary {
   drawingRevisionDate: string | null;
   codeNumber: string | null;
   partDescription: string;
-  weightPerPieceKg: string;
+  itemType?: 'MANUFACTURED' | 'BOUGHT_OUT' | 'ASSEMBLY' | 'SUBASSEMBLY' | 'FINISHED_GOOD';
+  uom?: string;
+  weightPerPieceKg: string | null;
   isActive: boolean;
   rawMaterial: {
     id: string;
     materialGrade: string;
     materialNumber: string | null;
     isActive: boolean;
-  };
+  } | null;
   rawMaterialSize: {
     id: string;
     sizeLabel: string;
     isActive: boolean;
-  };
+  } | null;
   createdAt: string;
   updatedAt: string;
 }

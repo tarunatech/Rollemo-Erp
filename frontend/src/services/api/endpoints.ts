@@ -267,4 +267,25 @@ export const API_ENDPOINTS = {
       `/item-master/import/preview/${encodeURIComponent(token)}/decisions`,
     IMPORT_COMMIT: '/item-master/import/commit',
   },
+  BOMS: {
+    LIST: '/boms',
+    detail: (bomId: string) => `/boms/${encodeURIComponent(bomId)}`,
+    status: (bomId: string) => `/boms/${encodeURIComponent(bomId)}/status`,
+    revisions: (bomId: string) => `/boms/${encodeURIComponent(bomId)}/revisions`,
+    revisionDetail: (bomId: string, revisionId: string) =>
+      `/boms/${encodeURIComponent(bomId)}/revisions/${encodeURIComponent(revisionId)}`,
+    revisionActivate: (bomId: string, revisionId: string) =>
+      `/boms/${encodeURIComponent(bomId)}/revisions/${encodeURIComponent(revisionId)}/activate`,
+    lines: (bomId: string, revisionId: string) =>
+      `/boms/${encodeURIComponent(bomId)}/revisions/${encodeURIComponent(revisionId)}/lines`,
+    lineDetail: (bomId: string, revisionId: string, lineId: string) =>
+      `/boms/${encodeURIComponent(bomId)}/revisions/${encodeURIComponent(revisionId)}/lines/${encodeURIComponent(lineId)}`,
+    tree: (bomId: string, revisionId: string) =>
+      `/boms/${encodeURIComponent(bomId)}/revisions/${encodeURIComponent(revisionId)}/tree`,
+    explosion: (bomId: string, revisionId: string) =>
+      `/boms/${encodeURIComponent(bomId)}/revisions/${encodeURIComponent(revisionId)}/explosion`,
+    whereUsedPart: (partId: string) => `/boms/where-used/parts/${encodeURIComponent(partId)}`,
+    whereUsedMaterialSize: (sizeId: string) =>
+      `/boms/where-used/raw-material-sizes/${encodeURIComponent(sizeId)}`,
+  },
 } as const;

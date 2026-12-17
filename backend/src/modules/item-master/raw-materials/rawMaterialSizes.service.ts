@@ -218,10 +218,17 @@ export function createRawMaterialSizesService(deps: RawMaterialSizesServiceDepen
           }
 
           if (input.isActive === false && existing.isActive) {
+            await sizeRepo.acquireBomDependencyGraphLock?.(tx);
             const activePartRefs = await sizeRepo.countActivePartReferences(sizeId, tx);
             if (activePartRefs > 0) {
               throw ApiError.conflict(
                 'Cannot deactivate size because it is referenced by active parts',
+              );
+            }
+            const activeBomRefs = (await sizeRepo.countActiveBomReferences?.(sizeId, tx)) ?? 0;
+            if (activeBomRefs > 0) {
+              throw ApiError.conflict(
+                'Cannot deactivate size because it is referenced by an ACTIVE BOM',
               );
             }
           }

@@ -67,6 +67,7 @@ import {
   rawMaterialSuppliers,
   rawMaterials,
 } from "./itemMaster.schema.js";
+import { bomHeaders, bomLines, bomRevisions } from "./bom.schema.js";
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   employeeProfile: one(employeeProfiles, {
@@ -1115,3 +1116,44 @@ export const salesOrderDocumentsRelations = relations(
     }),
   }),
 );
+
+export const bomHeadersRelations = relations(bomHeaders, ({ one, many }) => ({
+  parentPart: one(parts, {
+    fields: [bomHeaders.parentPartId],
+    references: [parts.id],
+  }),
+  activeRevision: one(bomRevisions, {
+    fields: [bomHeaders.activeRevisionId],
+    references: [bomRevisions.id],
+    relationName: "bomHeaderActiveRevision",
+  }),
+  revisions: many(bomRevisions, { relationName: "bomHeaderRevisions" }),
+}));
+
+export const bomRevisionsRelations = relations(bomRevisions, ({ one, many }) => ({
+  bom: one(bomHeaders, {
+    fields: [bomRevisions.bomId],
+    references: [bomHeaders.id],
+    relationName: "bomHeaderRevisions",
+  }),
+  lines: many(bomLines),
+}));
+
+export const bomLinesRelations = relations(bomLines, ({ one }) => ({
+  revision: one(bomRevisions, {
+    fields: [bomLines.bomRevisionId],
+    references: [bomRevisions.id],
+  }),
+  componentPart: one(parts, {
+    fields: [bomLines.componentPartId],
+    references: [parts.id],
+  }),
+  rawMaterial: one(rawMaterials, {
+    fields: [bomLines.rawMaterialId],
+    references: [rawMaterials.id],
+  }),
+  rawMaterialSize: one(rawMaterialSizes, {
+    fields: [bomLines.rawMaterialSizeId],
+    references: [rawMaterialSizes.id],
+  }),
+}));

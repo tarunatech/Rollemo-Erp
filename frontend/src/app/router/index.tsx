@@ -5,6 +5,10 @@ import { AuthLayout } from "@/layouts/AuthLayout";
 import { MainLayout } from "@/layouts/MainLayout";
 import {
   LazyAuditLogsPage,
+  LazyBomCreatePage,
+  LazyBomDetailPage,
+  LazyBomWhereUsedPage,
+  LazyBomsListPage,
   LazyCostingQueuePage,
   LazyCostingWorkspacePage,
   LazyCustomerCreatePage,
@@ -514,6 +518,32 @@ export const router = createBrowserRouter([
               {
                 path: ROUTES.ITEM_MASTER_IMPORT,
                 element: <LazyItemMasterImportPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="bom.header.view" />,
+            children: [
+              {
+                path: ROUTES.BOMS,
+                element: <LazyBomsListPage />,
+              },
+              {
+                path: ROUTES.BOM_WHERE_USED,
+                element: <LazyBomWhereUsedPage />,
+              },
+              {
+                path: ROUTES.BOM_DETAIL,
+                element: <LazyBomDetailPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="bom.header.create" />,
+            children: [
+              {
+                path: ROUTES.BOM_CREATE,
+                element: <LazyBomCreatePage />,
               },
             ],
           },

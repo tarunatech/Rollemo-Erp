@@ -14,7 +14,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { supplierMatchStatusEnum } from './enums.js';
+import { partItemTypeEnum, supplierMatchStatusEnum } from './enums.js';
 import { users } from './users.schema.js';
 import { vendors } from './vendors.schema.js';
 
@@ -145,13 +145,17 @@ export const parts = pgTable(
     drawingRevisionDate: date('drawing_revision_date'),
     codeNumber: varchar('code_number', { length: 64 }),
     partDescription: varchar('part_description', { length: 255 }).notNull(),
-    rawMaterialId: uuid('raw_material_id')
-      .notNull()
-      .references(() => rawMaterials.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
-    rawMaterialSizeId: uuid('raw_material_size_id')
-      .notNull()
-      .references(() => rawMaterialSizes.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
-    weightPerPieceKg: numeric('weight_per_piece_kg', { precision: 12, scale: 4 }).notNull(),
+    itemType: partItemTypeEnum('item_type').default('MANUFACTURED').notNull(),
+    uom: varchar('uom', { length: 30 }).default('NOS').notNull(),
+    rawMaterialId: uuid('raw_material_id').references(() => rawMaterials.id, {
+      onDelete: 'restrict',
+      onUpdate: 'cascade',
+    }),
+    rawMaterialSizeId: uuid('raw_material_size_id').references(() => rawMaterialSizes.id, {
+      onDelete: 'restrict',
+      onUpdate: 'cascade',
+    }),
+    weightPerPieceKg: numeric('weight_per_piece_kg', { precision: 12, scale: 4 }),
     isActive: boolean('is_active').default(true).notNull(),
     createdBy: uuid('created_by').references(() => users.id, {
       onDelete: 'set null',
@@ -175,7 +179,20 @@ export const parts = pgTable(
       .onUpdate('cascade'),
     check('parts_part_number_nonempty_chk', sql`char_length(btrim(${table.partNumber})) > 0`),
     check('parts_description_nonempty_chk', sql`char_length(btrim(${table.partDescription})) > 0`),
-    check('parts_weight_pos_chk', sql`${table.weightPerPieceKg} > 0`),
+    check('parts_uom_nonempty_chk', sql`char_length(btrim(${table.uom})) > 0`),
+    check(
+      'parts_material_pair_chk',
+      sql`(${table.rawMaterialId} IS NULL AND ${table.rawMaterialSizeId} IS NULL) OR (${table.rawMaterialId} IS NOT NULL AND ${table.rawMaterialSizeId} IS NOT NULL)`,
+    ),
+    check(
+      'parts_manufactured_fields_chk',
+      sql`${table.itemType} <> 'MANUFACTURED' OR (${table.rawMaterialId} IS NOT NULL AND ${table.rawMaterialSizeId} IS NOT NULL AND ${table.weightPerPieceKg} IS NOT NULL AND ${table.weightPerPieceKg} > 0)`,
+    ),
+    check(
+      'parts_weight_pos_chk',
+      sql`${table.weightPerPieceKg} IS NULL OR ${table.weightPerPieceKg} > 0`,
+    ),
+    index('parts_item_type_idx').on(table.itemType),
     index('parts_raw_material_idx').on(table.rawMaterialId),
     index('parts_raw_material_size_idx').on(table.rawMaterialSizeId),
     index('parts_drawing_revision_idx').on(table.drawingRevision),

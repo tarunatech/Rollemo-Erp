@@ -376,3 +376,24 @@ export const supplierMatchStatusEnum = pgEnum("supplier_match_status", [
   "VERIFIED",
   "NEEDS_REVIEW",
 ]);
+
+export const partItemTypeEnum = pgEnum("part_item_type", [
+  "MANUFACTURED",
+  "BOUGHT_OUT",
+  "ASSEMBLY",
+  "SUBASSEMBLY",
+  "FINISHED_GOOD",
+]);
+
+export const bomRevisionStatusEnum = pgEnum("bom_revision_status", [
+  "DRAFT",
+  "ACTIVE",
+  "SUPERSEDED",
+]);
+
+export const bomComponentTypeEnum = pgEnum("bom_component_type", [
+  "PART",
+  "RAW_MATERIAL_SIZE",
+]);
+
+export const bomMakeBuyEnum = pgEnum("bom_make_buy", ["MAKE", "BUY"]);

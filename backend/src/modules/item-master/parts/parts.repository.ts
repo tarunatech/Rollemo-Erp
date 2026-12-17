@@ -1,6 +1,9 @@
 import { and, asc, desc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 import { getDb, type DbExecutor } from '../../../database/index.js';
 import {
+  bomHeaders,
+  bomLines,
+  bomRevisions,
   parts,
   rawMaterials,
   rawMaterialSizes,
@@ -29,9 +32,9 @@ export interface PartRecord {
   drawingRevisionDate: string | null;
   codeNumber: string | null;
   partDescription: string;
-  rawMaterialId: string;
-  rawMaterialSizeId: string;
-  weightPerPieceKg: string;
+  rawMaterialId: string | null;
+  rawMaterialSizeId: string | null;
+  weightPerPieceKg: string | null;
   isActive: boolean;
   createdBy: string | null;
   updatedBy: string | null;
@@ -47,19 +50,19 @@ export interface PartWithMaterialSummary {
   drawingRevisionDate: string | null;
   codeNumber: string | null;
   partDescription: string;
-  weightPerPieceKg: string;
+  weightPerPieceKg: string | null;
   isActive: boolean;
   rawMaterial: {
     id: string;
     materialGrade: string;
     materialNumber: string | null;
     isActive: boolean;
-  };
+  } | null;
   rawMaterialSize: {
     id: string;
     sizeLabel: string;
     isActive: boolean;
-  };
+  } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -71,9 +74,9 @@ export interface CreatePartRecordInput {
   drawingRevisionDate: string | null;
   codeNumber: string | null;
   partDescription: string;
-  rawMaterialId: string;
-  rawMaterialSizeId: string;
-  weightPerPieceKg: string;
+  rawMaterialId: string | null;
+  rawMaterialSizeId: string | null;
+  weightPerPieceKg: string | null;
   createdBy: string;
   updatedBy: string;
 }
@@ -106,6 +109,8 @@ export interface PartsRepositoryContract {
   ): Promise<PartRecord | null>;
   create(input: CreatePartRecordInput, db?: DbExecutor): Promise<PartRecord>;
   update(id: string, input: UpdatePartRecordInput, db?: DbExecutor): Promise<PartRecord | null>;
+  acquireBomDependencyGraphLock?(db: DbExecutor): Promise<void>;
+  countActiveBomReferences?(partId: string, db?: DbExecutor): Promise<number>;
 }
 
 export function createPartsRepository(): PartsRepositoryContract {
@@ -178,8 +183,8 @@ export function createPartsRepository(): PartsRepositoryContract {
             updatedAt: parts.updatedAt,
           })
           .from(parts)
-          .innerJoin(rawMaterials, eq(rawMaterials.id, parts.rawMaterialId))
-          .innerJoin(rawMaterialSizes, eq(rawMaterialSizes.id, parts.rawMaterialSizeId))
+          .leftJoin(rawMaterials, eq(rawMaterials.id, parts.rawMaterialId))
+          .leftJoin(rawMaterialSizes, eq(rawMaterialSizes.id, parts.rawMaterialSizeId))
           .where(whereClause)
           .orderBy(orderExpr, asc(parts.id))
           .limit(filters.limit)
@@ -187,7 +192,7 @@ export function createPartsRepository(): PartsRepositoryContract {
         db
           .select({ count: sql<number>`count(*)::int` })
           .from(parts)
-          .innerJoin(rawMaterials, eq(rawMaterials.id, parts.rawMaterialId))
+          .leftJoin(rawMaterials, eq(rawMaterials.id, parts.rawMaterialId))
           .where(whereClause),
       ]);
 
@@ -201,17 +206,21 @@ export function createPartsRepository(): PartsRepositoryContract {
         partDescription: row.partDescription,
         weightPerPieceKg: row.weightPerPieceKg,
         isActive: row.isActive,
-        rawMaterial: {
-          id: row.rawMaterialId,
-          materialGrade: row.materialGrade,
-          materialNumber: row.materialNumber,
-          isActive: row.materialIsActive,
-        },
-        rawMaterialSize: {
-          id: row.rawMaterialSizeId,
-          sizeLabel: row.sizeLabel,
-          isActive: row.sizeIsActive,
-        },
+        rawMaterial: row.rawMaterialId
+          ? {
+              id: row.rawMaterialId,
+              materialGrade: row.materialGrade ?? '',
+              materialNumber: row.materialNumber,
+              isActive: row.materialIsActive ?? false,
+            }
+          : null,
+        rawMaterialSize: row.rawMaterialSizeId
+          ? {
+              id: row.rawMaterialSizeId,
+              sizeLabel: row.sizeLabel ?? '',
+              isActive: row.sizeIsActive ?? false,
+            }
+          : null,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       }));
@@ -258,8 +267,8 @@ export function createPartsRepository(): PartsRepositoryContract {
           updatedAt: parts.updatedAt,
         })
         .from(parts)
-        .innerJoin(rawMaterials, eq(rawMaterials.id, parts.rawMaterialId))
-        .innerJoin(rawMaterialSizes, eq(rawMaterialSizes.id, parts.rawMaterialSizeId))
+        .leftJoin(rawMaterials, eq(rawMaterials.id, parts.rawMaterialId))
+        .leftJoin(rawMaterialSizes, eq(rawMaterialSizes.id, parts.rawMaterialSizeId))
         .where(eq(parts.id, id))
         .limit(1);
 
@@ -275,17 +284,21 @@ export function createPartsRepository(): PartsRepositoryContract {
         partDescription: row.partDescription,
         weightPerPieceKg: row.weightPerPieceKg,
         isActive: row.isActive,
-        rawMaterial: {
-          id: row.rawMaterialId,
-          materialGrade: row.materialGrade,
-          materialNumber: row.materialNumber,
-          isActive: row.materialIsActive,
-        },
-        rawMaterialSize: {
-          id: row.rawMaterialSizeId,
-          sizeLabel: row.sizeLabel,
-          isActive: row.sizeIsActive,
-        },
+        rawMaterial: row.rawMaterialId
+          ? {
+              id: row.rawMaterialId,
+              materialGrade: row.materialGrade ?? '',
+              materialNumber: row.materialNumber,
+              isActive: row.materialIsActive ?? false,
+            }
+          : null,
+        rawMaterialSize: row.rawMaterialSizeId
+          ? {
+              id: row.rawMaterialSizeId,
+              sizeLabel: row.sizeLabel ?? '',
+              isActive: row.sizeIsActive ?? false,
+            }
+          : null,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       };
@@ -356,6 +369,42 @@ export function createPartsRepository(): PartsRepositoryContract {
         .where(eq(parts.id, id))
         .returning();
       return updated ?? null;
+    },
+
+    async acquireBomDependencyGraphLock(db) {
+      await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('bom_dependency_graph'))`);
+    },
+
+    async countActiveBomReferences(partId, db = getDb()) {
+      const [lineRef] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(bomLines)
+        .innerJoin(bomRevisions, eq(bomRevisions.id, bomLines.bomRevisionId))
+        .innerJoin(bomHeaders, eq(bomHeaders.id, bomRevisions.bomId))
+        .where(
+          and(
+            eq(bomLines.componentType, 'PART'),
+            eq(bomLines.componentPartId, partId),
+            eq(bomRevisions.status, 'ACTIVE'),
+            eq(bomHeaders.isActive, true),
+          ),
+        );
+      if ((lineRef?.count ?? 0) > 0) {
+        return lineRef?.count ?? 0;
+      }
+
+      const [headerRef] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(bomHeaders)
+        .innerJoin(bomRevisions, eq(bomRevisions.bomId, bomHeaders.id))
+        .where(
+          and(
+            eq(bomHeaders.parentPartId, partId),
+            eq(bomHeaders.isActive, true),
+            eq(bomRevisions.status, 'ACTIVE'),
+          ),
+        );
+      return headerRef?.count ?? 0;
     },
   };
 }

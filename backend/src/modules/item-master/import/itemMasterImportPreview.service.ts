@@ -766,7 +766,10 @@ export function createItemMasterImportPreviewService(
           if ((existingPart.codeNumber ?? null) !== part.codeNumber) {
             changedFields.push('codeNumber');
           }
-          if (!weightsEqual(existingPart.weightPerPieceKg, part.weightPerPieceKg)) {
+          if (
+            existingPart.weightPerPieceKg === null ||
+            !weightsEqual(existingPart.weightPerPieceKg, part.weightPerPieceKg)
+          ) {
             changedFields.push('weightPerPieceKg');
           }
           if (

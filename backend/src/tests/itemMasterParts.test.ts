@@ -415,8 +415,8 @@ describe('Item Master Stage 2.4 — Part Master Management', () => {
       sortOrder: 'asc',
     });
     assert.equal(activeList.items.length, 1);
-    assert.equal(activeList.items[0]?.rawMaterial.materialGrade, 'EN3B');
-    assert.equal(activeList.items[0]?.rawMaterialSize.sizeLabel, 'Ø25.00');
+    assert.equal(activeList.items[0]?.rawMaterial?.materialGrade, 'EN3B');
+    assert.equal(activeList.items[0]?.rawMaterialSize?.sizeLabel, 'Ø25.00');
 
     const searchByMat = await service.listParts({
       page: 1,
@@ -431,7 +431,7 @@ describe('Item Master Stage 2.4 — Part Master Management', () => {
 
     const detail = await service.getPartById(part1Id);
     assert.equal(detail.partNumber, 'THM0043181');
-    assert.equal(detail.rawMaterial.materialNumber, '1.1151');
+    assert.equal(detail.rawMaterial?.materialNumber, '1.1151');
 
     await assert.rejects(
       () => service.getPartById('99999999-9999-4999-8999-999999999999'),

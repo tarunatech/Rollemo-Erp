@@ -80,9 +80,10 @@ describe('Item Master Phase 1 Drizzle schema & RBAC registration', () => {
 
     const weightCol = partsCfg.columns.find((c) => c.name === 'weight_per_piece_kg');
     assert.equal(weightCol?.columnType, 'PgNumeric');
-    assert.equal(weightCol?.notNull, true);
+    assert.equal(weightCol?.notNull, false);
 
     assert.ok(partsCfg.checks.some((c) => c.name === 'parts_weight_pos_chk'));
+    assert.ok(partsCfg.checks.some((c) => c.name === 'parts_manufactured_fields_chk'));
 
     const compositeFk = partsCfg.foreignKeys.find(
       (fk) => fk.getName() === 'parts_size_material_fk',

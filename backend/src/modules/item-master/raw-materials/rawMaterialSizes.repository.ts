@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, ilike, ne, sql } from 'drizzle-orm';
 import { getDb, type DbExecutor } from '../../../database/index.js';
-import { parts, rawMaterialSizes } from '../../../database/schema/index.js';
+import { bomHeaders, bomLines, bomRevisions, parts, rawMaterialSizes } from '../../../database/schema/index.js';
 import type { PaginationMeta } from '../../../types/api.types.js';
 import { escapeLikePattern } from '../itemMaster.utils.js';
 
@@ -88,6 +88,8 @@ export interface RawMaterialSizesRepositoryContract {
     db?: DbExecutor,
   ): Promise<RawMaterialSizeRecord | null>;
   countActivePartReferences(sizeId: string, db?: DbExecutor): Promise<number>;
+  acquireBomDependencyGraphLock?(db: DbExecutor): Promise<void>;
+  countActiveBomReferences?(sizeId: string, db?: DbExecutor): Promise<number>;
 }
 
 export function createRawMaterialSizesRepository(): RawMaterialSizesRepositoryContract {
@@ -267,6 +269,27 @@ export function createRawMaterialSizesRepository(): RawMaterialSizesRepositoryCo
         .select({ count: sql<number>`count(*)::int` })
         .from(parts)
         .where(and(eq(parts.rawMaterialSizeId, sizeId), eq(parts.isActive, true)));
+      return row?.count ?? 0;
+    },
+
+    async acquireBomDependencyGraphLock(db) {
+      await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('bom_dependency_graph'))`);
+    },
+
+    async countActiveBomReferences(sizeId, db = getDb()) {
+      const [row] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(bomLines)
+        .innerJoin(bomRevisions, eq(bomRevisions.id, bomLines.bomRevisionId))
+        .innerJoin(bomHeaders, eq(bomHeaders.id, bomRevisions.bomId))
+        .where(
+          and(
+            eq(bomLines.componentType, 'RAW_MATERIAL_SIZE'),
+            eq(bomLines.rawMaterialSizeId, sizeId),
+            eq(bomRevisions.status, 'ACTIVE'),
+            eq(bomHeaders.isActive, true),
+          ),
+        );
       return row?.count ?? 0;
     },
   };
