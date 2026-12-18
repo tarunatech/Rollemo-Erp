@@ -288,4 +288,42 @@ export const API_ENDPOINTS = {
     whereUsedMaterialSize: (sizeId: string) =>
       `/boms/where-used/raw-material-sizes/${encodeURIComponent(sizeId)}`,
   },
+  MACHINES: {
+    CATEGORIES: '/machines/categories',
+    LIST: '/machines',
+    create: '/machines',
+    detail: (machineId: string) => `/machines/${encodeURIComponent(machineId)}`,
+    update: (machineId: string) => `/machines/${encodeURIComponent(machineId)}`,
+    status: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/status`,
+    deactivate: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/deactivate`,
+    MAINTENANCE_PLANS: '/machines/maintenance-plans',
+    maintenancePlanDetail: (planId: string) =>
+      `/machines/maintenance-plans/${encodeURIComponent(planId)}`,
+    maintenancePlanDeactivate: (planId: string) =>
+      `/machines/maintenance-plans/${encodeURIComponent(planId)}/deactivate`,
+    maintenancePlanPostpone: (planId: string) =>
+      `/machines/maintenance-plans/${encodeURIComponent(planId)}/postpone`,
+    GENERATE_PM_SCHEDULES: '/machines/maintenance-plans/generate-schedules',
+    MAINTENANCE_ORDERS: '/machines/maintenance-orders',
+    maintenanceOrderDetail: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}`,
+    maintenanceOrderAssign: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/assign`,
+    maintenanceOrderStart: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/start`,
+    maintenanceOrderComplete: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/complete`,
+    maintenanceOrderVerify: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/verify`,
+    maintenanceOrderRelease: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/release`,
+    maintenanceOrderClose: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/close`,
+    maintenanceOrderCancel: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/cancel`,
+    maintenanceOrderDocuments: (orderId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/documents`,
+    maintenanceOrderDocumentDownload: (orderId: string, documentId: string) =>
+      `/machines/maintenance-orders/${encodeURIComponent(orderId)}/documents/${encodeURIComponent(documentId)}/download`,
+  },
 } as const;

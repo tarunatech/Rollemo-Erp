@@ -103,4 +103,25 @@ export const ROUTES = {
     const str = qs.toString();
     return str ? `/boms/where-used?${str}` : '/boms/where-used';
   },
+  MACHINES: '/machines',
+  MACHINE_CREATE: '/machines/new',
+  MACHINES_MAINTENANCE: '/machines/maintenance',
+  machinesMaintenance: (params?: { machineId?: string; tab?: 'overview' | 'orders' | 'plans' }) => {
+    if (!params) return '/machines/maintenance';
+    const qs = new URLSearchParams();
+    if (params.machineId) qs.set('machineId', params.machineId);
+    if (params.tab) qs.set('tab', params.tab);
+    const suffix = qs.toString();
+    return suffix ? `/machines/maintenance?${suffix}` : '/machines/maintenance';
+  },
+  MAINTENANCE_ORDER_DETAIL: '/machines/maintenance/orders/:orderId',
+  maintenanceOrderDetail: (orderId: string) =>
+    `/machines/maintenance/orders/${encodeURIComponent(orderId)}`,
+  MAINTENANCE_PLAN_DETAIL: '/machines/maintenance/plans/:planId',
+  maintenancePlanDetail: (planId: string) =>
+    `/machines/maintenance/plans/${encodeURIComponent(planId)}`,
+  MACHINE_DETAIL: '/machines/:machineId',
+  machineDetail: (machineId: string) => `/machines/${encodeURIComponent(machineId)}`,
+  MACHINE_EDIT: '/machines/:machineId/edit',
+  machineEdit: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/edit`,
 } as const;

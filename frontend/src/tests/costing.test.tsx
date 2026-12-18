@@ -473,9 +473,11 @@ describe('Costing Management Frontend (Phase 2L)', () => {
     vi.restoreAllMocks();
   });
 
-  it('omits locally hidden Costing navigation entry and blocks unauthorized routes', async () => {
+  it('registers Costing navigation entry and blocks unauthorized routes', async () => {
     const costingNav = MODULE_NAVIGATION.find((n) => n.id === 'costing');
-    expect(costingNav).toBeUndefined();
+    expect(costingNav).toBeDefined();
+    expect(costingNav?.path).toBe(ROUTES.COSTING_QUEUE);
+    expect(costingNav?.permission).toBe('costing.sheets.read');
 
     useAuthStore.getState().setAuthenticated(makeAuthUser(['rfqs.records.read']));
     renderWithRouter(

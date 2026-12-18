@@ -243,3 +243,45 @@ export const LazyBomWhereUsedPage = lazy(() =>
     default: m.BomWhereUsedPage,
   })),
 );
+
+export const LazyMachinesRegisterPage = lazy(() =>
+  import('@/modules/machines/pages/MachinesRegisterPage').then((m) => ({
+    default: m.MachinesRegisterPage,
+  })),
+);
+
+export const LazyMachineCreatePage = lazy(() =>
+  import('@/modules/machines/pages/MachineCreatePage').then((m) => ({
+    default: m.MachineCreatePage,
+  })),
+);
+
+export const LazyMachineWorkspacePage = lazy(() =>
+  import('@/modules/machines/pages/MachineWorkspacePage').then((m) => ({
+    default: m.MachineWorkspacePage,
+  })),
+);
+
+export const LazyMachineEditPage = lazy(() =>
+  import('@/modules/machines/pages/MachineEditPage').then((m) => ({
+    default: m.MachineEditPage,
+  })),
+);
+
+export const LazyMaintenanceConsolePage = lazy(() =>
+  import('@/modules/machines/pages/MaintenanceConsolePage').then((m) => ({
+    default: m.MaintenanceConsolePage,
+  })),
+);
+
+export const LazyMaintenanceOrderWorkspacePage = lazy(() =>
+  import('@/modules/machines/pages/MaintenanceOrderWorkspacePage').then((m) => ({
+    default: m.MaintenanceOrderWorkspacePage,
+  })),
+);
+
+export const LazyMaintenancePlanDetailPage = lazy(() =>
+  import('@/modules/machines/pages/MaintenancePlanDetailPage').then((m) => ({
+    default: m.MaintenancePlanDetailPage,
+  })),
+);

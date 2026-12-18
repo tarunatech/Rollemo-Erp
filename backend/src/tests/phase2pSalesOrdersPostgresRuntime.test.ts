@@ -876,8 +876,40 @@ before(async () => {
     .filter((f) => /^\d{4}_.*\.sql$/.test(f))
     .sort((a, b) => a.localeCompare(b));
 
-  assert.equal(files.length, 13, `Expected 13 migrations (0000..0012), found ${files.length}`);
-  for (const file of files) {
+  const REQUIRED_SALES_ORDER_MIGRATIONS = [
+    '0000_slim_fallen_one.sql',
+    '0001_phase1_erp_admin.sql',
+    '0002_vendor_management.sql',
+    '0003_phase2a_commercial_foundation.sql',
+    '0004_phase2c_document_lifecycle.sql',
+    '0005_phase2d_enquiry_rfq_conversion_guard.sql',
+    '0006_phase2e_engineering_dfm.sql',
+    '0007_phase2f_costing_management.sql',
+    '0008_phase2g_quotation_management.sql',
+    '0009_phase2g_quotation_item_charges.sql',
+    '0010_phase2g_quotation_immutability.sql',
+    '0011_exotic_tarantula.sql',
+    '0012_phase2p_sales_orders.sql',
+  ] as const;
+
+  // Verify contiguous migration numbering without gaps or duplicates across the directory
+  files.forEach((file, index) => {
+    const expectedPrefix = `${String(index).padStart(4, '0')}_`;
+    assert.ok(
+      file.startsWith(expectedPrefix),
+      `Expected migration index ${index} to start with "${expectedPrefix}", found "${file}"`,
+    );
+  });
+
+  // Verify all required 0000..0012 migrations exist in exact expected order regardless of newer 0013+ migrations
+  assert.ok(
+    files.length >= REQUIRED_SALES_ORDER_MIGRATIONS.length,
+    `Expected at least ${REQUIRED_SALES_ORDER_MIGRATIONS.length} migrations (0000..0012), found ${files.length}`,
+  );
+  const requiredFiles = files.slice(0, REQUIRED_SALES_ORDER_MIGRATIONS.length);
+  assert.deepEqual(requiredFiles, [...REQUIRED_SALES_ORDER_MIGRATIONS]);
+
+  for (const file of requiredFiles) {
     const rawSql = await fs.readFile(path.join(migrationsDir, file), 'utf8');
     const stmts = rawSql
       .split('--> statement-breakpoint')
@@ -944,7 +976,7 @@ before(async () => {
     }
   }
 
-  pgCtx = { pgDir, storageRoot, port, pool, db, migrationCount: files.length };
+  pgCtx = { pgDir, storageRoot, port, pool, db, migrationCount: requiredFiles.length };
 });
 
 after(async () => {

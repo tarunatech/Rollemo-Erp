@@ -357,9 +357,11 @@ describe('Engineering / DFM Frontend (Phase 2K)', () => {
     vi.restoreAllMocks();
   });
 
-  it('omits locally hidden Engineering navigation entry and blocks unauthorized routes', async () => {
+  it('registers Engineering navigation entry and blocks unauthorized routes', async () => {
     const engNav = MODULE_NAVIGATION.find((n) => n.id === 'engineering');
-    expect(engNav).toBeUndefined();
+    expect(engNav).toBeDefined();
+    expect(engNav?.path).toBe(ROUTES.ENGINEERING_QUEUE);
+    expect(engNav?.permission).toBe('engineering.dfm.read');
 
     useAuthStore.getState().setAuthenticated(makeAuthUser(['rfqs.records.read']));
     renderWithRouter(

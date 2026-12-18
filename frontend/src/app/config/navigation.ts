@@ -4,7 +4,9 @@ import {
   Box,
   Briefcase,
   Building2,
+  Calculator,
   ClipboardList,
+  Cog,
   FileCheck2,
   FileSearch,
   FileSpreadsheet,
@@ -12,6 +14,7 @@ import {
   Hash,
   Layers,
   LayoutDashboard,
+  PackageCheck,
   Shield,
   ShieldCheck,
   Sliders,
@@ -21,7 +24,6 @@ import {
   Wrench,
 } from "lucide-react";
 import { ROUTES } from "@/app/router/routes";
-
 export type NavGroup =
   | "Commercial"
   | "Engineering"
@@ -85,14 +87,14 @@ export const MODULE_NAVIGATION: readonly ModuleNavItem[] = [
     icon: Wrench,
     permission: "engineering.dfm.read",
   },
-  // {
-  //   id: 'costing',
-  //   label: 'Costing & Estimation',
-  //   path: ROUTES.COSTING_QUEUE,
-  //   group: 'Commercial',
-  //   icon: Calculator,
-  //   permission: 'costing.sheets.read',
-  // },
+  {
+    id: 'costing',
+    label: 'Costing & Estimation',
+    path: ROUTES.COSTING_QUEUE,
+    group: 'Commercial',
+    icon: Calculator,
+    permission: 'costing.sheets.read',
+  },
   {
     id: "quotations",
     label: "Quotations",
@@ -101,14 +103,30 @@ export const MODULE_NAVIGATION: readonly ModuleNavItem[] = [
     icon: FileCheck2,
     permission: "quotations.records.read",
   },
-  // {
-  //   id: 'sales-orders',
-  //   label: 'Sales Orders',
-  //   path: ROUTES.SALES_ORDERS,
-  //   group: 'Commercial',
-  //   icon: PackageCheck,
-  //   permission: 'sales_orders.records.read',
-  // },
+  {
+    id: 'sales-orders',
+    label: 'Sales Orders',
+    path: ROUTES.SALES_ORDERS,
+    group: 'Commercial',
+    icon: PackageCheck,
+    permission: 'sales_orders.records.read',
+  },
+  {
+    id: 'machines',
+    label: 'Machines',
+    path: ROUTES.MACHINES,
+    group: 'Production',
+    icon: Cog,
+    permission: 'machines.master.read',
+  },
+  {
+    id: 'machine-maintenance',
+    label: 'Maintenance',
+    path: ROUTES.MACHINES_MAINTENANCE,
+    group: 'Production',
+    icon: Wrench,
+    permission: 'machines.maintenance.read',
+  },
   {
     id: "vendors",
     label: "Vendors",

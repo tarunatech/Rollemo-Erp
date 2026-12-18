@@ -1454,12 +1454,26 @@ describe('Phase 2G.5 — Costing Invalidation, RBAC Catalog Matrix & Multi-Org I
       },
       { userId: seed.directorUserId },
     );
-    // Grant submit temporarily via direct user role so directorUser submits their own quote
-    const [submitRole] = await pgCtx.db
+    // Grant submit via a non-SUPER_ADMIN role so directorUser submits their own quote and self-approval remains denied (403)
+    const [submitPerm] = await pgCtx.db
       .select()
-      .from(schema.roles)
-      .where(eq(schema.roles.code, 'SUPER_ADMIN'))
+      .from(schema.permissions)
+      .where(eq(schema.permissions.key, 'quotations.records.submit'))
       .limit(1);
+    const [submitRole] = await pgCtx.db
+      .insert(schema.roles)
+      .values({
+        code: `QUOTE_SUBMIT_TEST_${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+        name: 'Quotation Submitter Test Role',
+        description: 'Non-SUPER_ADMIN test role granting quotation submission only',
+        isSystem: false,
+        isActive: true,
+      })
+      .returning();
+    await pgCtx.db.insert(schema.rolePermissions).values({
+      roleId: submitRole!.id,
+      permissionId: submitPerm!.id,
+    });
     await pgCtx.db.insert(schema.userRoles).values({
       userId: seed.directorUserId,
       roleId: submitRole!.id,
@@ -1472,6 +1486,23 @@ describe('Phase 2G.5 — Costing Invalidation, RBAC Catalog Matrix & Multi-Org I
         err.statusCode === 403 &&
         /(self-approval|cannot approve their own)/i.test(err.message),
     );
+
+    // Explicitly verify SUPER_ADMIN role IS permitted to self-approve
+    const [superAdminRole] = await pgCtx.db
+      .select()
+      .from(schema.roles)
+      .where(eq(schema.roles.code, 'SUPER_ADMIN'))
+      .limit(1);
+    await pgCtx.db
+      .insert(schema.userRoles)
+      .values({ userId: seed.directorUserId, roleId: superAdminRole!.id })
+      .onConflictDoNothing();
+    const superApprovedSelf = await quotationService.approveQuotation(
+      qSelf.header.id,
+      { approvalNotes: 'SUPER_ADMIN self-approval check' },
+      { userId: seed.directorUserId },
+    );
+    assert.equal(superApprovedSelf.header.status, 'APPROVED');
 
     // Multi-organization isolation check: quotation belonging to orgB is invisible (`404`)
     const issued = await quotationService.issueQuotation(q.header.id, {}, { userId: seed.salesIssuerUserId });

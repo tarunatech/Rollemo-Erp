@@ -397,3 +397,49 @@ export const bomComponentTypeEnum = pgEnum("bom_component_type", [
 ]);
 
 export const bomMakeBuyEnum = pgEnum("bom_make_buy", ["MAKE", "BUY"]);
+export const machineOperationalStatusEnum = pgEnum(
+  "machine_operational_status",
+  ["RUNNING", "IDLE", "MAINTENANCE", "BREAKDOWN", "RETIRED"],
+);
+
+export const machineMaintenanceTypeEnum = pgEnum(
+  "machine_maintenance_type",
+  ["PREVENTIVE", "CORRECTIVE"],
+);
+
+export const machineMaintenanceSeverityEnum = pgEnum(
+  "machine_maintenance_severity",
+  ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
+);
+
+export const machinePmRecurrenceUnitEnum = pgEnum(
+  "machine_pm_recurrence_unit",
+  ["DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "CUSTOM_DAYS"],
+);
+
+export const machinePmAnchorModeEnum = pgEnum(
+  "machine_pm_anchor_mode",
+  ["FIXED_CALENDAR"],
+);
+
+export const machineMaintenanceOrderStatusEnum = pgEnum(
+  "machine_maintenance_order_status",
+  [
+    "SCHEDULED",
+    "DUE",
+    "OVERDUE",
+    "REPORTED",
+    "ASSIGNED",
+    "IN_PROGRESS",
+    "WORK_COMPLETED",
+    "VERIFIED",
+    "RELEASED",
+    "CLOSED",
+    "CANCELLED",
+  ],
+);
+
+export const machineMaintenanceDocumentKindEnum = pgEnum(
+  "machine_maintenance_document_kind",
+  ["BREAKDOWN_PHOTO", "CHECKLIST_EVIDENCE", "REPAIR_REPORT", "VERIFICATION_EVIDENCE"],
+);

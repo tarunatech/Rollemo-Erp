@@ -549,9 +549,11 @@ describe('Phase 2M — Quotation Management Frontend', () => {
     container = null;
   });
 
-  it('omits locally hidden Quotations navigation entry and protects routes via RBAC', async () => {
+  it('registers Quotations navigation entry and protects routes via RBAC', async () => {
     const navItem = MODULE_NAVIGATION.find((n) => n.id === 'quotations');
-    expect(navItem).toBeUndefined();
+    expect(navItem).toBeDefined();
+    expect(navItem?.path).toBe(ROUTES.QUOTATIONS);
+    expect(navItem?.permission).toBe('quotations.records.read');
 
     useAuthStore.setState({
       user: buildUser(['crm.customers.read']),

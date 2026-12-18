@@ -52,6 +52,13 @@ import {
   LazySalesOrdersRegisterPage,
   LazySalesOrderWorkspacePage,
   LazySalesOrderCreatePage,
+  LazyMachinesRegisterPage,
+  LazyMachineCreatePage,
+  LazyMachineWorkspacePage,
+  LazyMachineEditPage,
+  LazyMaintenanceConsolePage,
+  LazyMaintenanceOrderWorkspacePage,
+  LazyMaintenancePlanDetailPage,
 } from "./lazyPages";
 import { ProtectedRoute, PublicOnlyRoute } from "./ProtectedRoute";
 import { ROUTES } from "./routes";
@@ -544,6 +551,54 @@ export const router = createBrowserRouter([
               {
                 path: ROUTES.BOM_CREATE,
                 element: <LazyBomCreatePage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="machines.maintenance.read" />,
+            children: [
+              {
+                path: ROUTES.MACHINES_MAINTENANCE,
+                element: <LazyMaintenanceConsolePage />,
+              },
+              {
+                path: ROUTES.MAINTENANCE_ORDER_DETAIL,
+                element: <LazyMaintenanceOrderWorkspacePage />,
+              },
+              {
+                path: ROUTES.MAINTENANCE_PLAN_DETAIL,
+                element: <LazyMaintenancePlanDetailPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="machines.master.read" />,
+            children: [
+              {
+                path: ROUTES.MACHINES,
+                element: <LazyMachinesRegisterPage />,
+              },
+              {
+                path: ROUTES.MACHINE_DETAIL,
+                element: <LazyMachineWorkspacePage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="machines.master.create" />,
+            children: [
+              {
+                path: ROUTES.MACHINE_CREATE,
+                element: <LazyMachineCreatePage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="machines.master.update" />,
+            children: [
+              {
+                path: ROUTES.MACHINE_EDIT,
+                element: <LazyMachineEditPage />,
               },
             ],
           },

@@ -46,6 +46,18 @@ import {
   salesOrderTerms,
 } from "./salesOrders.schema.js";
 import {
+  machineCategories,
+  machines,
+  machineStatusHistory,
+} from "./machines.schema.js";
+import {
+  machineMaintenanceDocuments,
+  machineMaintenanceOrderEvents,
+  machineMaintenanceOrders,
+  machineMaintenancePlans,
+  machinePmPostponements,
+} from "./maintenance.schema.js";
+import {
   permissions,
   rolePermissions,
   roles,
@@ -1157,3 +1169,128 @@ export const bomLinesRelations = relations(bomLines, ({ one }) => ({
     references: [rawMaterialSizes.id],
   }),
 }));
+export const machineCategoriesRelations = relations(
+  machineCategories,
+  ({ many }) => ({
+    machines: many(machines),
+  }),
+);
+
+export const machinesRelations = relations(
+  machines,
+  ({ one, many }) => ({
+    category: one(machineCategories, {
+      fields: [machines.categoryId],
+      references: [machineCategories.id],
+    }),
+    statusHistory: many(machineStatusHistory),
+    maintenancePlans: many(machineMaintenancePlans),
+    maintenanceOrders: many(machineMaintenanceOrders),
+    createdByUser: one(users, {
+      fields: [machines.createdBy],
+      references: [users.id],
+      relationName: "machineCreatedBy",
+    }),
+    updatedByUser: one(users, {
+      fields: [machines.updatedBy],
+      references: [users.id],
+      relationName: "machineUpdatedBy",
+    }),
+  }),
+);
+
+export const machineStatusHistoryRelations = relations(
+  machineStatusHistory,
+  ({ one }) => ({
+    machine: one(machines, {
+      fields: [machineStatusHistory.machineId],
+      references: [machines.id],
+    }),
+    changedByUser: one(users, {
+      fields: [machineStatusHistory.changedBy],
+      references: [users.id],
+      relationName: "machineStatusChangedBy",
+    }),
+  }),
+);
+
+export const machineMaintenancePlansRelations = relations(
+  machineMaintenancePlans,
+  ({ one, many }) => ({
+    machine: one(machines, {
+      fields: [machineMaintenancePlans.machineId],
+      references: [machines.id],
+    }),
+    orders: many(machineMaintenanceOrders),
+    postponements: many(machinePmPostponements),
+    createdByUser: one(users, {
+      fields: [machineMaintenancePlans.createdBy],
+      references: [users.id],
+      relationName: "pmPlanCreatedBy",
+    }),
+    updatedByUser: one(users, {
+      fields: [machineMaintenancePlans.updatedBy],
+      references: [users.id],
+      relationName: "pmPlanUpdatedBy",
+    }),
+  }),
+);
+
+export const machineMaintenanceOrdersRelations = relations(
+  machineMaintenanceOrders,
+  ({ one, many }) => ({
+    machine: one(machines, {
+      fields: [machineMaintenanceOrders.machineId],
+      references: [machines.id],
+    }),
+    plan: one(machineMaintenancePlans, {
+      fields: [machineMaintenanceOrders.planId],
+      references: [machineMaintenancePlans.id],
+    }),
+    assignedEmployee: one(employeeProfiles, {
+      fields: [machineMaintenanceOrders.assignedEmployeeId],
+      references: [employeeProfiles.id],
+    }),
+    postponements: many(machinePmPostponements),
+    documents: many(machineMaintenanceDocuments),
+    events: many(machineMaintenanceOrderEvents),
+  }),
+);
+
+export const machinePmPostponementsRelations = relations(
+  machinePmPostponements,
+  ({ one }) => ({
+    plan: one(machineMaintenancePlans, {
+      fields: [machinePmPostponements.planId],
+      references: [machineMaintenancePlans.id],
+    }),
+    maintenanceOrder: one(machineMaintenanceOrders, {
+      fields: [machinePmPostponements.maintenanceOrderId],
+      references: [machineMaintenanceOrders.id],
+    }),
+  }),
+);
+
+export const machineMaintenanceDocumentsRelations = relations(
+  machineMaintenanceDocuments,
+  ({ one }) => ({
+    maintenanceOrder: one(machineMaintenanceOrders, {
+      fields: [machineMaintenanceDocuments.maintenanceOrderId],
+      references: [machineMaintenanceOrders.id],
+    }),
+    document: one(documents, {
+      fields: [machineMaintenanceDocuments.documentId],
+      references: [documents.id],
+    }),
+  }),
+);
+
+export const machineMaintenanceOrderEventsRelations = relations(
+  machineMaintenanceOrderEvents,
+  ({ one }) => ({
+    maintenanceOrder: one(machineMaintenanceOrders, {
+      fields: [machineMaintenanceOrderEvents.maintenanceOrderId],
+      references: [machineMaintenanceOrders.id],
+    }),
+  }),
+);

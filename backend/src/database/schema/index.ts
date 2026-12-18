@@ -18,4 +18,6 @@ export * from './engineering.schema.js';
 export * from './costing.schema.js';
 export * from './quotation.schema.js';
 export * from './salesOrders.schema.js';
+export * from './machines.schema.js';
+export * from './maintenance.schema.js';
 export * from './relations.js';

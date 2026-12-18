@@ -100,114 +100,122 @@ export const QUERY_KEYS = {
     },
   },
   customers: {
-      ...createModuleQueryKeys("customers"),
-      contacts: (customerId: string, filters?: Record<string, unknown>) =>
-        ["customers", "contacts", customerId, filters ?? {}] as const,
-      documents: (customerId: string, filters?: Record<string, unknown>) =>
-        ["customers", "documents", customerId, filters ?? {}] as const,
-      relatedCommercial: (customerId: string) =>
-        ["customers", "related-commercial", customerId] as const,
-    },
-    enquiries: {
-      ...createModuleQueryKeys("enquiries"),
-      activities: (enquiryId: string, filters?: Record<string, unknown>) =>
-        ["enquiries", "activities", enquiryId, filters ?? {}] as const,
-      documents: (enquiryId: string, filters?: Record<string, unknown>) =>
-        ["enquiries", "documents", enquiryId, filters ?? {}] as const,
-      linkedRfqs: (enquiryId: string) =>
-        ["enquiries", "linked-rfqs", enquiryId] as const,
-    },
-    rfqs: {
-      ...createModuleQueryKeys("rfqs"),
-      items: (rfqId: string) => ["rfqs", "items", rfqId] as const,
-      activities: (rfqId: string, filters?: Record<string, unknown>) =>
-        ["rfqs", "activities", rfqId, filters ?? {}] as const,
-      documents: (rfqId: string, filters?: Record<string, unknown>) =>
-        ["rfqs", "documents", rfqId, filters ?? {}] as const,
-      dfmQueue: (rfqId: string) => ["rfqs", "dfm-queue", rfqId] as const,
-      costingSummary: (rfqId: string) =>
-        ["rfqs", "costing-summary", rfqId] as const,
-      quotations: (rfqId: string) => ["rfqs", "quotations", rfqId] as const,
-    },
-    engineering: {
-      all: ["engineering"] as const,
-      queues: () => ["engineering", "queue"] as const,
-      queue: (filters?: Record<string, unknown>) =>
-        ["engineering", "queue", filters ?? {}] as const,
-      itemContexts: () => ["engineering", "item-context"] as const,
-      itemContext: (rfqItemId: string) =>
-        ["engineering", "item-context", rfqItemId] as const,
-      drawingRevisions: (rfqItemId: string) =>
-        ["engineering", "drawing-revisions", rfqItemId] as const,
-      itemDocuments: (rfqItemId: string, filters?: Record<string, unknown>) =>
-        ["engineering", "item-documents", rfqItemId, filters ?? {}] as const,
-      reviews: () => ["engineering", "review-detail"] as const,
-      reviewDetail: (reviewId: string) =>
-        ["engineering", "review-detail", reviewId] as const,
-      observations: (reviewId: string) =>
-        ["engineering", "observations", reviewId] as const,
-      itemCostingSheets: (rfqItemId: string) =>
-        ["engineering", "item-costing-sheets", rfqItemId] as const,
-    },
-    costing: {
-      all: ["costing"] as const,
-      lists: () => ["costing", "list"] as const,
-      list: (filters?: Record<string, unknown>) =>
-        ["costing", "list", filters ?? {}] as const,
-      sheets: () => ["costing", "sheet"] as const,
-      sheet: (costingSheetId: string) =>
-        ["costing", "sheet", costingSheetId] as const,
-      rfqItemSheets: (rfqItemId: string) =>
-        ["costing", "rfq-item-sheets", rfqItemId] as const,
-      rfqSummary: (rfqId: string) => ["costing", "rfq-summary", rfqId] as const,
-    },
-    quotations: {
-      ...createModuleQueryKeys("quotations"),
-      revisions: (quotationId: string) =>
-        ["quotations", "revisions", quotationId] as const,
-      history: (quotationId: string) =>
-        ["quotations", "history", quotationId] as const,
-      documents: (quotationId: string) =>
-        ["quotations", "documents", quotationId] as const,
-    },
-    salesOrders: {
-      ...createModuleQueryKeys("sales-orders"),
-      items: (salesOrderId: string) =>
-        ["sales-orders", "items", salesOrderId] as const,
-      itemSchedules: (salesOrderId: string, salesOrderItemId: string) =>
-        [
-          "sales-orders",
-          "item-schedules",
-          salesOrderId,
-          salesOrderItemId,
-        ] as const,
-      amendments: (salesOrderId: string) =>
-        ["sales-orders", "amendments", salesOrderId] as const,
-      revisions: (salesOrderId: string) =>
-        ["sales-orders", "revisions", salesOrderId] as const,
-      history: (salesOrderId: string) =>
-        ["sales-orders", "history", salesOrderId] as const,
-      documents: (salesOrderId: string) =>
-        ["sales-orders", "documents", salesOrderId] as const,
-      byQuotation: (quotationId: string) =>
-        ["sales-orders", "by-quotation", quotationId] as const,
-      byCustomer: (customerId: string) =>
-        ["sales-orders", "by-customer", customerId] as const,
-    },
-    boms: {
-      ...createModuleQueryKeys("boms"),
-      revisions: (bomId: string) => ["boms", "revisions", bomId] as const,
-      revisionDetail: (bomId: string, revisionId: string) =>
-        ["boms", "revision-detail", bomId, revisionId] as const,
-      lines: (bomId: string, revisionId: string) =>
-        ["boms", "lines", bomId, revisionId] as const,
-      tree: (bomId: string, revisionId: string, qty?: string, maxDepth?: number) =>
-        ["boms", "tree", bomId, revisionId, qty ?? "1.0000", maxDepth ?? 20] as const,
-      explosion: (bomId: string, revisionId: string, qty?: string, maxDepth?: number) =>
-        ["boms", "explosion", bomId, revisionId, qty ?? "1.0000", maxDepth ?? 20] as const,
-      whereUsedPart: (partId: string, includeHistorical?: boolean, maxDepth?: number) =>
-        ["boms", "where-used", "part", partId, Boolean(includeHistorical), maxDepth ?? 20] as const,
-      whereUsedMaterialSize: (sizeId: string, includeHistorical?: boolean, maxDepth?: number) =>
-        ["boms", "where-used", "size", sizeId, Boolean(includeHistorical), maxDepth ?? 20] as const,
-    },
+    ...createModuleQueryKeys("customers"),
+    contacts: (customerId: string, filters?: Record<string, unknown>) =>
+      ["customers", "contacts", customerId, filters ?? {}] as const,
+    documents: (customerId: string, filters?: Record<string, unknown>) =>
+      ["customers", "documents", customerId, filters ?? {}] as const,
+    relatedCommercial: (customerId: string) =>
+      ["customers", "related-commercial", customerId] as const,
+  },
+  enquiries: {
+    ...createModuleQueryKeys("enquiries"),
+    activities: (enquiryId: string, filters?: Record<string, unknown>) =>
+      ["enquiries", "activities", enquiryId, filters ?? {}] as const,
+    documents: (enquiryId: string, filters?: Record<string, unknown>) =>
+      ["enquiries", "documents", enquiryId, filters ?? {}] as const,
+    linkedRfqs: (enquiryId: string) =>
+      ["enquiries", "linked-rfqs", enquiryId] as const,
+  },
+  rfqs: {
+    ...createModuleQueryKeys("rfqs"),
+    items: (rfqId: string) => ["rfqs", "items", rfqId] as const,
+    activities: (rfqId: string, filters?: Record<string, unknown>) =>
+      ["rfqs", "activities", rfqId, filters ?? {}] as const,
+    documents: (rfqId: string, filters?: Record<string, unknown>) =>
+      ["rfqs", "documents", rfqId, filters ?? {}] as const,
+    dfmQueue: (rfqId: string) => ["rfqs", "dfm-queue", rfqId] as const,
+    costingSummary: (rfqId: string) =>
+      ["rfqs", "costing-summary", rfqId] as const,
+    quotations: (rfqId: string) => ["rfqs", "quotations", rfqId] as const,
+  },
+  engineering: {
+    all: ["engineering"] as const,
+    queues: () => ["engineering", "queue"] as const,
+    queue: (filters?: Record<string, unknown>) =>
+      ["engineering", "queue", filters ?? {}] as const,
+    itemContexts: () => ["engineering", "item-context"] as const,
+    itemContext: (rfqItemId: string) =>
+      ["engineering", "item-context", rfqItemId] as const,
+    drawingRevisions: (rfqItemId: string) =>
+      ["engineering", "drawing-revisions", rfqItemId] as const,
+    itemDocuments: (rfqItemId: string, filters?: Record<string, unknown>) =>
+      ["engineering", "item-documents", rfqItemId, filters ?? {}] as const,
+    reviews: () => ["engineering", "review-detail"] as const,
+    reviewDetail: (reviewId: string) =>
+      ["engineering", "review-detail", reviewId] as const,
+    observations: (reviewId: string) =>
+      ["engineering", "observations", reviewId] as const,
+    itemCostingSheets: (rfqItemId: string) =>
+      ["engineering", "item-costing-sheets", rfqItemId] as const,
+  },
+  costing: {
+    all: ["costing"] as const,
+    lists: () => ["costing", "list"] as const,
+    list: (filters?: Record<string, unknown>) =>
+      ["costing", "list", filters ?? {}] as const,
+    sheets: () => ["costing", "sheet"] as const,
+    sheet: (costingSheetId: string) =>
+      ["costing", "sheet", costingSheetId] as const,
+    rfqItemSheets: (rfqItemId: string) =>
+      ["costing", "rfq-item-sheets", rfqItemId] as const,
+    rfqSummary: (rfqId: string) => ["costing", "rfq-summary", rfqId] as const,
+  },
+  quotations: {
+    ...createModuleQueryKeys("quotations"),
+    revisions: (quotationId: string) =>
+      ["quotations", "revisions", quotationId] as const,
+    history: (quotationId: string) =>
+      ["quotations", "history", quotationId] as const,
+    documents: (quotationId: string) =>
+      ["quotations", "documents", quotationId] as const,
+  },
+  salesOrders: {
+    ...createModuleQueryKeys("sales-orders"),
+    items: (salesOrderId: string) =>
+      ["sales-orders", "items", salesOrderId] as const,
+    itemSchedules: (salesOrderId: string, salesOrderItemId: string) =>
+      [
+        "sales-orders",
+        "item-schedules",
+        salesOrderId,
+        salesOrderItemId,
+      ] as const,
+    amendments: (salesOrderId: string) =>
+      ["sales-orders", "amendments", salesOrderId] as const,
+    revisions: (salesOrderId: string) =>
+      ["sales-orders", "revisions", salesOrderId] as const,
+    history: (salesOrderId: string) =>
+      ["sales-orders", "history", salesOrderId] as const,
+    documents: (salesOrderId: string) =>
+      ["sales-orders", "documents", salesOrderId] as const,
+    byQuotation: (quotationId: string) =>
+      ["sales-orders", "by-quotation", quotationId] as const,
+    byCustomer: (customerId: string) =>
+      ["sales-orders", "by-customer", customerId] as const,
+  },
+  boms: {
+    ...createModuleQueryKeys("boms"),
+    revisions: (bomId: string) => ["boms", "revisions", bomId] as const,
+    revisionDetail: (bomId: string, revisionId: string) =>
+      ["boms", "revision-detail", bomId, revisionId] as const,
+    lines: (bomId: string, revisionId: string) =>
+      ["boms", "lines", bomId, revisionId] as const,
+    tree: (bomId: string, revisionId: string, qty?: string, maxDepth?: number) =>
+      ["boms", "tree", bomId, revisionId, qty ?? "1.0000", maxDepth ?? 20] as const,
+    explosion: (bomId: string, revisionId: string, qty?: string, maxDepth?: number) =>
+      ["boms", "explosion", bomId, revisionId, qty ?? "1.0000", maxDepth ?? 20] as const,
+    whereUsedPart: (partId: string, includeHistorical?: boolean, maxDepth?: number) =>
+      ["boms", "where-used", "part", partId, Boolean(includeHistorical), maxDepth ?? 20] as const,
+    whereUsedMaterialSize: (sizeId: string, includeHistorical?: boolean, maxDepth?: number) =>
+      ["boms", "where-used", "size", sizeId, Boolean(includeHistorical), maxDepth ?? 20] as const,
+  },
+  machines: {
+    ...createModuleQueryKeys("machines"),
+    categories: ["machines", "categories"] as const,
+    maintenancePlans: createModuleQueryKeys("machine-maintenance-plans"),
+    maintenanceOrders: createModuleQueryKeys("machine-maintenance-orders"),
+    maintenanceOrderDocs: (orderId: string) =>
+      ["machine-maintenance-orders", "documents", orderId] as const,
+  },
 } as const;
