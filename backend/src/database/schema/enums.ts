@@ -443,3 +443,76 @@ export const machineMaintenanceDocumentKindEnum = pgEnum(
   "machine_maintenance_document_kind",
   ["BREAKDOWN_PHOTO", "CHECKLIST_EVIDENCE", "REPAIR_REPORT", "VERIFICATION_EVIDENCE"],
 );
+
+export const shiftCategoryEnum = pgEnum("shift_category", [
+  "GENERAL",
+  "MORNING",
+  "EVENING",
+  "CUSTOM",
+]);
+
+export const shiftRevisionStatusEnum = pgEnum("shift_revision_status", [
+  "ACTIVE",
+  "SUPERSEDED",
+]);
+
+export const shiftProductionDateAnchorEnum = pgEnum("shift_production_date_anchor", [
+  "SHIFT_START_DATE",
+]);
+
+export const shiftWeeklyOffRecurrenceEnum = pgEnum("shift_weekly_off_recurrence", [
+  "EVERY_WEEK",
+]);
+
+export const shiftHolidayTypeEnum = pgEnum("shift_holiday_type", [
+  "PUBLIC_HOLIDAY",
+  "PLANT_HOLIDAY",
+]);
+
+export const shiftCalendarExceptionTypeEnum = pgEnum("shift_calendar_exception_type", [
+  "WORKING_DAY_OVERRIDE",
+  "NON_WORKING_DAY_OVERRIDE",
+  "SHIFT_SUBSTITUTION",
+  "SPECIAL_OPERATING_DAY",
+]);
+
+export const employeeShiftAssignmentStatusEnum = pgEnum(
+  "employee_shift_assignment_status",
+  ["ACTIVE", "CLOSED", "CANCELLED"],
+);
+
+export const employeeSkillStatusEnum = pgEnum("employee_skill_status", [
+  "DRAFT",
+  "PENDING_VERIFICATION",
+  "VERIFIED",
+  "REJECTED",
+  "EXPIRED",
+  "REVOKED",
+  "SUPERSEDED",
+]);
+
+export const employeeSkillDocumentKindEnum = pgEnum(
+  "employee_skill_document_kind",
+  ["CERTIFICATE", "TRAINING_RECORD", "ASSESSMENT_EVIDENCE", "VERIFICATION_EVIDENCE"],
+);
+
+export const routingRevisionStatusEnum = pgEnum("routing_revision_status", [
+  "DRAFT",
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "ACTIVE",
+  "SUPERSEDED",
+  "INACTIVE",
+]);
+
+export const routingTimeUnitEnum = pgEnum("routing_time_unit", [
+  "SECONDS",
+  "MINUTES",
+  "HOURS",
+]);
+
+export const routingExpectedOutputBasisEnum = pgEnum("routing_expected_output_basis", [
+  "PER_PIECE",
+  "PER_CYCLE",
+  "PER_BATCH",
+]);

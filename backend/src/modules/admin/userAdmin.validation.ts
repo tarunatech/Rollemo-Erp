@@ -31,6 +31,7 @@ export const updateUserValidation = {
     .object({
       email: z.string().trim().email().max(255).optional(),
       status: z.enum(['ACTIVE', 'DISABLED', 'LOCKED']).optional(),
+      reason: z.string().trim().min(3).max(500).optional(),
     })
     .refine((data) => data.email !== undefined || data.status !== undefined, {
       message: 'At least one field must be provided',
@@ -41,6 +42,7 @@ export const assignUserRolesValidation = {
   params: userIdParamValidation.params,
   body: z.object({
     roleIds: z.array(z.string().uuid()).max(50),
+    reason: z.string().trim().min(3).max(500).optional(),
   }),
 };
 
@@ -55,5 +57,6 @@ export const resetUserPasswordValidation = {
   params: userIdParamValidation.params,
   body: z.object({
     newPassword: z.string().min(12).max(128),
+    reason: z.string().trim().min(3).max(500).optional(),
   }),
 };

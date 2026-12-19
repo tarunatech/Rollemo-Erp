@@ -389,6 +389,17 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
           }
         }
 
+        if (input.status === 'RETIRED') {
+          const openMaintenanceOrders = repo.countOpenMaintenanceOrders
+            ? await repo.countOpenMaintenanceOrders(machineId, tx)
+            : 0;
+          if (activeBlockingHolds > 0 || openMaintenanceOrders > 0) {
+            throw ApiError.conflict(
+              'Cannot retire machine with open maintenance orders or active blocking maintenance holds; cancel or complete and release active maintenance orders first',
+            );
+          }
+        }
+
         const isRetiring = input.status === 'RETIRED';
         await repo.updateMachineRow(
           machineId,

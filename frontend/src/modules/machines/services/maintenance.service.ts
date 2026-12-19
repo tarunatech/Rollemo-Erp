@@ -61,6 +61,7 @@ function cleanOrderParams(query?: ListMaintenanceOrdersQuery): Record<string, un
   if (query.status) params.status = query.status;
   if (query.blockingHoldActive !== undefined) params.blockingHoldActive = query.blockingHoldActive;
   if (query.assignedEmployeeId) params.assignedEmployeeId = query.assignedEmployeeId;
+  if (query.dueDate) params.dueDate = query.dueDate;
   if (query.search?.trim()) params.search = query.search.trim();
   return params;
 }

@@ -13,6 +13,7 @@ import { MaintenanceOrderWorkspacePage } from '@/modules/machines/pages/Maintena
 import { MaintenancePlanDetailPage } from '@/modules/machines/pages/MaintenancePlanDetailPage';
 import { machinesService } from '@/modules/machines/services/machines.service';
 import { maintenanceService } from '@/modules/machines/services/maintenance.service';
+import { peopleService } from '@/modules/people/services/people.service';
 import type {
   MachineCategoryRecord,
   MachineDetailRecord,
@@ -54,6 +55,7 @@ const ALL_PM_PERMS = [
   'machines.maintenance.release',
   'machines.maintenance.postpone',
   'machines.maintenance.cancel',
+  'people.operational_directory.read',
 ];
 
 function buildUser(
@@ -829,13 +831,28 @@ describe('Maintenance Frontend (Phase 12B.1.2)', () => {
     expect(container.textContent).toContain('2 active blocking maintenance hold(s)');
   });
 
-  it('surfaces backend 403/409 assignment errors cleanly inside Order Workspace', async () => {
+  it('uses OperationalEmployeeSelector instead of UUID fallback and surfaces backend 409 assignment errors inside Order Workspace', async () => {
     vi.spyOn(maintenanceService, 'getOrderDetail').mockResolvedValue(buildOrderDetail());
+    const lookupSpy = vi.spyOn(peopleService, 'listOperationalEmployees').mockResolvedValue({
+      data: [
+        {
+          id: EMP_TECH_ID,
+          employeeCode: 'EMP-TECH-01',
+          firstName: 'Ramesh',
+          lastName: 'Nair',
+          designation: 'Millwright',
+          department: 'Maintenance',
+          employmentStatus: 'ACTIVE',
+          isActive: true,
+        },
+      ],
+      meta: { page: 1, limit: 25, total: 1, totalPages: 1 },
+    });
     vi.spyOn(maintenanceService, 'assignOrder').mockRejectedValue(
       new NormalizedApiError(
         409,
         'CONFLICT',
-        'Employee "EMP-INACT" is not active/eligible for assignment',
+        'Employee "EMP-TECH-01" is not active/eligible for assignment',
       ),
     );
     useAuthStore.setState({
@@ -853,9 +870,14 @@ describe('Maintenance Frontend (Phase 12B.1.2)', () => {
     await act(async () => {
       clickButtonByText('Assign Technician');
     });
-    const empInput = container.querySelector('input[name="assignedEmployeeUuid"]') as HTMLInputElement;
+    await flushPromises();
+    expect(lookupSpy).toHaveBeenCalled();
+    expect(container.querySelector('input[name="assignedEmployeeUuid"]')).toBeNull();
+    expect(container.textContent).toContain('EMP-TECH-01');
+
     await act(async () => {
-      setNativeInputValue(empInput, EMP_TECH_ID);
+      const radioBtn = container.querySelector('[role="radio"]') as HTMLButtonElement;
+      radioBtn.click();
     });
     await act(async () => {
       const form = container.querySelector('[role="dialog"] form')!;
@@ -863,5 +885,70 @@ describe('Maintenance Frontend (Phase 12B.1.2)', () => {
     });
     await flushPromises();
     expect(container.textContent).toContain('not active/eligible');
+  });
+
+  it('shows operational directory permission notice when actor lacks people.operational_directory.read', async () => {
+    vi.spyOn(maintenanceService, 'getOrderDetail').mockResolvedValue(buildOrderDetail());
+    const lookupSpy = vi.spyOn(peopleService, 'listOperationalEmployees');
+    useAuthStore.setState({
+      status: 'authenticated',
+      user: buildUser(['machines.master.read', 'machines.maintenance.read', 'machines.maintenance.assign']),
+    });
+
+    await renderWithRouter(
+      <Routes>
+        <Route path={ROUTES.MAINTENANCE_ORDER_DETAIL} element={<MaintenanceOrderWorkspacePage />} />
+      </Routes>,
+      [ROUTES.maintenanceOrderDetail(ORDER_1_ID)],
+    );
+
+    await act(async () => {
+      clickButtonByText('Assign Technician');
+    });
+    await flushPromises();
+    expect(lookupSpy).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('people.operational_directory.read');
+  });
+
+  it('passes server-side dueDate filter to maintenanceService.listOrders on Orders tab', async () => {
+    vi.spyOn(machinesService, 'listCategories').mockResolvedValue([SAMPLE_CATEGORY]);
+    vi.spyOn(machinesService, 'listMachines').mockResolvedValue({
+      data: [buildMachine()],
+      meta: { page: 1, limit: 100, total: 1, totalPages: 1 },
+    });
+    const listOrdersSpy = vi.spyOn(maintenanceService, 'listOrders').mockResolvedValue({
+      data: [buildOrderSummary({ dueDate: '2026-08-05' })],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    });
+    vi.spyOn(maintenanceService, 'listPlans').mockResolvedValue({
+      data: [buildPlanSummary()],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    });
+
+    useAuthStore.setState({
+      status: 'authenticated',
+      user: buildUser(ALL_PM_PERMS),
+    });
+
+    await renderWithRouter(
+      <Routes>
+        <Route path={ROUTES.MACHINES_MAINTENANCE} element={<MaintenanceConsolePage />} />
+      </Routes>,
+      [ROUTES.machinesMaintenance({ tab: 'orders' })],
+    );
+
+    const dueInput = container.querySelector('input[name="orderDueDateFilter"]') as HTMLInputElement;
+    expect(dueInput).toBeTruthy();
+    await act(async () => {
+      setNativeInputValue(dueInput, '2026-08-05');
+    });
+    await flushPromises();
+
+    expect(listOrdersSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 1,
+        dueDate: '2026-08-05',
+      }),
+    );
   });
 });

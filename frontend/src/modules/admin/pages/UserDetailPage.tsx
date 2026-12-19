@@ -1,5 +1,5 @@
 import { KeyRound, ShieldAlert, Trash2, UserCheck, UserX } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ROUTES } from '@/app/router/routes';
 import { PageHeader } from '@/components/common';
@@ -25,6 +25,10 @@ export function UserDetailPage() {
     'admin.roles.manage',
     'settings.users.update',
   ]);
+  const actorIsSuperAdmin = Boolean(
+    currentUser?.permissions.includes('*') ||
+      currentUser?.roles.some((r) => r.code === 'SUPER_ADMIN'),
+  );
 
   const { data: userDetail, isLoading, isError, error, refetch } = useUserDetailQuery(userId);
   const { data: allRoles } = useRolesListQuery();
@@ -34,16 +38,16 @@ export function UserDetailPage() {
   const revokeSessionMutation = useRevokeUserSessionMutation(userId);
   const resetPasswordMutation = useResetUserPasswordMutation(userId);
 
-  const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
+  const [draftRoleIds, setDraftRoleIds] = useState<string[] | null>(null);
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmDeactivateOpen, setConfirmDeactivateOpen] = useState(false);
 
-  useEffect(() => {
-    if (userDetail) {
-      setSelectedRoleIds(userDetail.roles.map((r) => r.id));
-    }
-  }, [userDetail]);
+  const serverRoleIds = useMemo(
+    () => (userDetail ? userDetail.roles.map((r) => r.id) : []),
+    [userDetail],
+  );
+  const selectedRoleIds = draftRoleIds ?? serverRoleIds;
 
   if (isLoading) return <LoadingState label="Loading user details..." />;
   if (isError || !userDetail) {
@@ -55,10 +59,21 @@ export function UserDetailPage() {
     );
   }
 
+  const selfRoleLock = userDetail.id === currentUser?.id && !actorIsSuperAdmin;
+  const effectiveCanManageRoles = canManageRoles && !selfRoleLock;
+
   const toggleRole = (roleId: string) => {
-    setSelectedRoleIds((prev) =>
-      prev.includes(roleId) ? prev.filter((id) => id !== roleId) : [...prev, roleId],
-    );
+    setDraftRoleIds((prev) => {
+      const current = prev ?? serverRoleIds;
+      return current.includes(roleId)
+        ? current.filter((id) => id !== roleId)
+        : [...current, roleId];
+    });
+  };
+
+  const handleSaveRoles = async () => {
+    await assignRolesMutation.mutateAsync(selectedRoleIds);
+    setDraftRoleIds(null);
   };
 
   const handleToggleStatus = async () => {
@@ -159,14 +174,18 @@ export function UserDetailPage() {
 
         <Card
           title="Role Assignment"
-          subtitle="Assign active RBAC roles to this user"
+          subtitle={
+            selfRoleLock
+              ? 'Only Super Admin can change their own assigned roles.'
+              : 'Assign active RBAC roles to this user'
+          }
           actions={
-            canManageRoles && (
+            effectiveCanManageRoles && (
               <Button
                 variant="primary"
                 size="sm"
                 isLoading={assignRolesMutation.isPending}
-                onClick={() => void assignRolesMutation.mutateAsync(selectedRoleIds)}
+                onClick={() => void handleSaveRoles()}
               >
                 Save Roles
               </Button>
@@ -176,6 +195,7 @@ export function UserDetailPage() {
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {(allRoles ?? []).map((role) => {
               const checked = selectedRoleIds.includes(role.id);
+              const roleBlockedForNonSuperAdmin = !actorIsSuperAdmin && role.code === 'SUPER_ADMIN';
               return (
                 <label
                   key={role.id}
@@ -184,7 +204,7 @@ export function UserDetailPage() {
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={!canManageRoles || !role.isActive}
+                    disabled={!effectiveCanManageRoles || !role.isActive || roleBlockedForNonSuperAdmin}
                     onChange={() => toggleRole(role.id)}
                     className="h-4 w-4 accent-[#F5B800]"
                   />

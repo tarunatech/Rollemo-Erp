@@ -8,6 +8,7 @@ import {
   assignRolePermissionsValidation,
   createRoleValidation,
   roleIdParamValidation,
+  syncRbacCatalogValidation,
   updateRoleValidation,
 } from './rbacAdmin.validation.js';
 
@@ -48,15 +49,29 @@ export function createRbacAdminRoutes(controller = rbacAdminController): Router 
   router.put(
     '/roles/:roleId/permissions',
     requireCsrf,
-    requireAnyPermission(['admin.roles.manage', 'settings.roles.update']),
+    requireAnyPermission(['admin.roles.manage', 'settings.roles.assign_permissions', 'settings.roles.update']),
     validateRequest(assignRolePermissionsValidation),
     controller.assignPermissions,
   );
 
   router.get(
     '/permissions',
-    requireAnyPermission(['admin.roles.view', 'settings.roles.read']),
+    requireAnyPermission(['admin.roles.view', 'settings.roles.read', 'settings.permissions.read']),
     controller.listPermissions,
+  );
+
+  router.get(
+    '/permissions/sync/preview',
+    requireAnyPermission(['settings.rbac.sync', 'settings.permissions.read']),
+    controller.previewRbacSync,
+  );
+
+  router.post(
+    '/permissions/sync',
+    requireCsrf,
+    requireAnyPermission(['settings.rbac.sync']),
+    validateRequest(syncRbacCatalogValidation),
+    controller.syncRbacCatalog,
   );
 
   return router;

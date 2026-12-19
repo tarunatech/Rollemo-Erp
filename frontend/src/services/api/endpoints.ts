@@ -1,6 +1,9 @@
 export const API_ENDPOINTS = {
   HEALTH: '/health',
   HEALTH_LIVE: '/health/live',
+  DASHBOARD: {
+    COCKPIT: '/dashboard/cockpit',
+  },
   AUTH: {
     LOGIN: '/auth/login',
     REFRESH: '/auth/refresh',
@@ -34,6 +37,20 @@ export const API_ENDPOINTS = {
     PERMISSIONS: '/admin/permissions',
     DOCUMENT_SEQUENCES: '/admin/document-sequences',
     AUDIT_LOGS: '/admin/audit-logs',
+  },
+  SETTINGS: {
+    OVERVIEW: '/settings/overview',
+    CONFIG: '/settings/config',
+    CONFIG_HISTORY: '/settings/config/history',
+    SYSTEM_INFO: '/settings/config/system-info',
+    ORGANIZATION: '/settings/organization',
+    DOCUMENT_SEQUENCES: '/settings/document-sequences',
+    USERS: '/settings/users',
+    ROLES: '/settings/roles',
+    PERMISSIONS: '/settings/permissions',
+    RBAC_SYNC_PREVIEW: '/settings/permissions/sync/preview',
+    RBAC_SYNC_EXECUTE: '/settings/permissions/sync',
+    AUDIT_LEDGER: '/settings/audit-ledger',
   },
   DOCUMENTS: {
     download: (documentId: string) => `/documents/${encodeURIComponent(documentId)}/download`,
@@ -325,5 +342,190 @@ export const API_ENDPOINTS = {
       `/machines/maintenance-orders/${encodeURIComponent(orderId)}/documents`,
     maintenanceOrderDocumentDownload: (orderId: string, documentId: string) =>
       `/machines/maintenance-orders/${encodeURIComponent(orderId)}/documents/${encodeURIComponent(documentId)}/download`,
+  },
+  PEOPLE: {
+    EMPLOYEES: '/people/employees',
+    employeeDetail: (employeeId: string) => `/people/employees/${encodeURIComponent(employeeId)}`,
+    OPERATIONAL_EMPLOYEES: '/people/operational-employees',
+    SHIFTS: '/people/shifts',
+    shiftDetail: (shiftId: string) => `/people/shifts/${encodeURIComponent(shiftId)}`,
+    shiftRevisions: (shiftId: string) => `/people/shifts/${encodeURIComponent(shiftId)}/revisions`,
+    shiftActivate: (shiftId: string) => `/people/shifts/${encodeURIComponent(shiftId)}/activate`,
+    shiftDeactivate: (shiftId: string) => `/people/shifts/${encodeURIComponent(shiftId)}/deactivate`,
+    SHIFT_CALENDARS: '/people/shift-calendars',
+    shiftCalendarDetail: (calendarId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}`,
+    shiftCalendarActivate: (calendarId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/activate`,
+    shiftCalendarDeactivate: (calendarId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/deactivate`,
+    shiftCalendarWeeklyOffs: (calendarId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/weekly-offs`,
+    shiftCalendarCloseWeeklyOff: (calendarId: string, ruleId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/weekly-offs/${encodeURIComponent(ruleId)}/close`,
+    shiftCalendarSchedules: (calendarId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/shift-schedules`,
+    shiftCalendarCloseSchedule: (calendarId: string, scheduleId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/shift-schedules/${encodeURIComponent(scheduleId)}/close`,
+    shiftCalendarHolidays: (calendarId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/holidays`,
+    shiftCalendarCancelHoliday: (calendarId: string, holidayId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/holidays/${encodeURIComponent(holidayId)}/cancel`,
+    shiftCalendarExceptions: (calendarId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/exceptions`,
+    shiftCalendarRevokeException: (calendarId: string, exceptionId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/exceptions/${encodeURIComponent(exceptionId)}/revoke`,
+    shiftCalendarResolve: (calendarId: string) =>
+      `/people/shift-calendars/${encodeURIComponent(calendarId)}/resolve`,
+    SHIFT_ASSIGNMENTS: '/people/shift-assignments',
+    SHIFT_ASSIGNMENTS_BULK: '/people/shift-assignments/bulk',
+    SHIFT_ASSIGNMENTS_RESOLVE: '/people/shift-assignments/resolve',
+    shiftAssignmentDetail: (assignmentId: string) =>
+      `/people/shift-assignments/${encodeURIComponent(assignmentId)}`,
+    shiftAssignmentSupersede: (assignmentId: string) =>
+      `/people/shift-assignments/${encodeURIComponent(assignmentId)}/supersede`,
+    shiftAssignmentClose: (assignmentId: string) =>
+      `/people/shift-assignments/${encodeURIComponent(assignmentId)}/close`,
+    shiftAssignmentCancel: (assignmentId: string) =>
+      `/people/shift-assignments/${encodeURIComponent(assignmentId)}/cancel`,
+    shiftAssignmentsByEmployee: (employeeId: string) =>
+      `/people/shift-assignments/by-employee/${encodeURIComponent(employeeId)}`,
+    shiftAssignmentsByShift: (shiftId: string) =>
+      `/people/shift-assignments/by-shift/${encodeURIComponent(shiftId)}`,
+    MY_SHIFT_ASSIGNMENTS: '/people/my/shift-assignments',
+    MY_SHIFT_ASSIGNMENTS_RESOLVE: '/people/my/shift-assignments/resolve',
+    MY_SKILLS: '/people/my/skills',
+    SKILL_CATEGORIES: '/people/skills/categories',
+    skillCategoryDetail: (categoryId: string) =>
+      `/people/skills/categories/${encodeURIComponent(categoryId)}`,
+    skillCategoryDeactivate: (categoryId: string) =>
+      `/people/skills/categories/${encodeURIComponent(categoryId)}/deactivate`,
+    SKILL_SCALES: '/people/skills/proficiency-scales',
+    skillScaleDetail: (scaleId: string) =>
+      `/people/skills/proficiency-scales/${encodeURIComponent(scaleId)}`,
+    SKILL_DEFINITIONS: '/people/skills/definitions',
+    skillDefinitionDetail: (skillId: string) =>
+      `/people/skills/definitions/${encodeURIComponent(skillId)}`,
+    skillDefinitionActivate: (skillId: string) =>
+      `/people/skills/definitions/${encodeURIComponent(skillId)}/activate`,
+    skillDefinitionDeactivate: (skillId: string) =>
+      `/people/skills/definitions/${encodeURIComponent(skillId)}/deactivate`,
+    SKILL_MATRIX: '/people/skills/matrix',
+    SKILL_REPORT_EXPIRING: '/people/skills/reports/expiring',
+    SKILL_REPORT_MISSING: '/people/skills/reports/missing',
+    SKILL_VERIFICATION_QUEUE: '/people/skills/verification-queue',
+    EMPLOYEE_SKILLS: '/people/skills/employee-skills',
+    employeeSkillDetail: (recordId: string) =>
+      `/people/skills/employee-skills/${encodeURIComponent(recordId)}`,
+    employeeSkillSubmit: (recordId: string) =>
+      `/people/skills/employee-skills/${encodeURIComponent(recordId)}/submit`,
+    employeeSkillVerify: (recordId: string) =>
+      `/people/skills/employee-skills/${encodeURIComponent(recordId)}/verify`,
+    employeeSkillRenew: (recordId: string) =>
+      `/people/skills/employee-skills/${encodeURIComponent(recordId)}/renew`,
+    employeeSkillRevoke: (recordId: string) =>
+      `/people/skills/employee-skills/${encodeURIComponent(recordId)}/revoke`,
+    employeeSkillDocuments: (recordId: string) =>
+      `/people/skills/employee-skills/${encodeURIComponent(recordId)}/documents`,
+    employeeSkillDocumentDownload: (recordId: string, documentId: string) =>
+      `/people/skills/employee-skills/${encodeURIComponent(recordId)}/documents/${encodeURIComponent(documentId)}/download`,
+  },
+  REPORTS: {
+    catalog: '/reports/catalog',
+    filterOptions: '/reports/filter-options',
+    executive: '/reports/executive',
+    categorySummary: (category: string) => `/reports/categories/${encodeURIComponent(category)}`,
+    detail: (reportKey: string) => `/reports/views/${encodeURIComponent(reportKey)}`,
+    exportReport: (reportKey: string) => `/reports/views/${encodeURIComponent(reportKey)}/export`,
+  },
+  QUALITY: {
+    DASHBOARD: '/quality/dashboard',
+    PLANS: '/quality/plans',
+    GATES: '/quality/gates',
+    EQUIPMENT: '/quality/equipment',
+    equipmentDetail: (equipmentId: string) => `/quality/equipment/${encodeURIComponent(equipmentId)}`,
+    equipmentCalibrations: (equipmentId: string) =>
+      `/quality/equipment/${encodeURIComponent(equipmentId)}/calibrations`,
+    equipmentFlagStatus: (equipmentId: string) =>
+      `/quality/equipment/${encodeURIComponent(equipmentId)}/flag-status`,
+    IMPACT_REVIEWS: '/quality/calibration/impact-reviews',
+    resolveImpactReview: (impactReviewId: string) =>
+      `/quality/calibration/impact-reviews/${encodeURIComponent(impactReviewId)}/resolve`,
+    WORK_ORDERS: '/quality/work-orders',
+    workOrderDetail: (workOrderId: string) => `/quality/work-orders/${encodeURIComponent(workOrderId)}`,
+    startStage: (workOrderId: string, phaseId: string, stageId: string) =>
+      `/quality/work-orders/${encodeURIComponent(workOrderId)}/phases/${encodeURIComponent(phaseId)}/stages/${encodeURIComponent(stageId)}/start`,
+    completeStage: (workOrderId: string, phaseId: string, stageId: string) =>
+      `/quality/work-orders/${encodeURIComponent(workOrderId)}/phases/${encodeURIComponent(phaseId)}/stages/${encodeURIComponent(stageId)}/complete`,
+    resolveHeldQty: (workOrderId: string, phaseId: string) =>
+      `/quality/work-orders/${encodeURIComponent(workOrderId)}/phases/${encodeURIComponent(phaseId)}/resolve-held`,
+    HANDOVERS: '/quality/handovers',
+    INSPECTIONS: '/quality/inspections',
+    inspectionDetail: (inspectionId: string) => `/quality/inspections/${encodeURIComponent(inspectionId)}`,
+    inspectionMeasurements: (inspectionId: string) =>
+      `/quality/inspections/${encodeURIComponent(inspectionId)}/measurements`,
+    inspectionSubmit: (inspectionId: string) =>
+      `/quality/inspections/${encodeURIComponent(inspectionId)}/submit`,
+    inspectionDisposition: (inspectionId: string) =>
+      `/quality/inspections/${encodeURIComponent(inspectionId)}/disposition`,
+    REWORK_ORDERS: '/quality/rework-orders',
+    startRework: (reworkOrderId: string) =>
+      `/quality/rework-orders/${encodeURIComponent(reworkOrderId)}/start`,
+    completeRework: (reworkOrderId: string) =>
+      `/quality/rework-orders/${encodeURIComponent(reworkOrderId)}/complete`,
+    REJECTIONS: '/quality/rejections',
+    VENDOR_SCORECARDS: '/quality/vendor-scorecards',
+    NCRS: '/quality/ncrs',
+    ncrDetail: (ncrId: string) => `/quality/ncrs/${encodeURIComponent(ncrId)}`,
+    ncrContainment: (ncrId: string) => `/quality/ncrs/${encodeURIComponent(ncrId)}/containment`,
+    ncrFiveWhy: (ncrId: string) => `/quality/ncrs/${encodeURIComponent(ncrId)}/5why`,
+    ncrRootCause: (ncrId: string) => `/quality/ncrs/${encodeURIComponent(ncrId)}/root-cause`,
+    ncrClose: (ncrId: string) => `/quality/ncrs/${encodeURIComponent(ncrId)}/close`,
+    CAPAS: '/quality/capas',
+    completeCapa: (capaId: string) => `/quality/capas/${encodeURIComponent(capaId)}/complete`,
+    verifyCapa: (capaId: string) => `/quality/capas/${encodeURIComponent(capaId)}/verify`,
+    CERTIFICATES: '/quality/certificates',
+    certificatePdf: (certificateId: string) =>
+      `/quality/certificates/${encodeURIComponent(certificateId)}/pdf`,
+    FINISHED_GOODS_ELIGIBILITY: '/quality/finished-goods-eligibility',
+    DISPATCH_AUTHORIZE: '/quality/dispatch-authorize',
+  },
+  ROUTINGS: {
+    LOOKUPS: '/routings/lookups',
+    LIST: '/routings',
+    detail: (routingId: string, revisionId?: string) =>
+      revisionId
+        ? `/routings/${encodeURIComponent(routingId)}?revisionId=${encodeURIComponent(revisionId)}`
+        : `/routings/${encodeURIComponent(routingId)}`,
+    updateHeader: (routingId: string) => `/routings/${encodeURIComponent(routingId)}`,
+    compareRevisions: (routingId: string, baseRevisionId: string, targetRevisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/compare?baseRevisionId=${encodeURIComponent(baseRevisionId)}&targetRevisionId=${encodeURIComponent(targetRevisionId)}`,
+    revisions: (routingId: string) => `/routings/${encodeURIComponent(routingId)}/revisions`,
+    revisionDetail: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}`,
+    submitRevision: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/submit`,
+    rejectRevision: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/reject`,
+    approveRevision: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/approve`,
+    activateRevision: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/activate`,
+    deactivateRevision: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/deactivate`,
+    operations: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/operations`,
+    operationDetail: (routingId: string, revisionId: string, operationId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/operations/${encodeURIComponent(operationId)}`,
+    reorderOperations: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/operations/reorder`,
+    documents: (routingId: string, revisionId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/documents`,
+    documentDetail: (routingId: string, revisionId: string, documentLinkId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/documents/${encodeURIComponent(documentLinkId)}`,
+    documentDownload: (routingId: string, revisionId: string, documentLinkId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/documents/${encodeURIComponent(documentLinkId)}/download`,
+    instantiateProduction: (routingId: string) =>
+      `/routings/${encodeURIComponent(routingId)}/instantiate-production`,
   },
 } as const;

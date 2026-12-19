@@ -931,8 +931,64 @@ describe('Phase 12B.1.1 — Maintenance Unit & Service Tests', () => {
         body: JSON.stringify({}),
       });
       assert.equal(techPlan.status, 403);
+
+      // OPERATOR cannot bypass machines.maintenance.assign via createCorrectiveOrder({ assignedEmployeeId })
+      activeActor = operatorUser;
+      const opAssignOnCreate = await fetch(`${url}/maintenance-orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          machineId: machine.id,
+          severity: 'MEDIUM',
+          title: 'Unauthorized assignment attempt on report',
+          assignedEmployeeId: crypto.randomUUID(),
+        }),
+      });
+      assert.equal(opAssignOnCreate.status, 403);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+
+    // Cannot retire a machine via Machine Master while an open maintenance order / blocking hold exists
+    await assert.rejects(
+      () =>
+        h.machineSvc.changeMachineStatus(
+          machine.id,
+          { status: 'RETIRED', reason: 'Retire while open order exists' },
+          { userId: superAdminId },
+        ),
+      /open maintenance orders or active blocking maintenance holds/i,
+    );
+
+    // Postponing a DUE / OVERDUE PM order into the future resets its status to SCHEDULED
+    const overduePlan = await h.maintSvc.createPlan(
+      {
+        machineId: machine.id,
+        planCode: 'PM-POSTPONE-STATUS',
+        planName: 'Postpone Status Sync Test',
+        maintenanceCategory: 'LUBRICATION',
+        recurrenceUnit: 'MONTHLY',
+        intervalValue: 1,
+        anchorDate: '2026-07-01',
+        leadTimeDays: 5,
+        requiresVerification: false,
+        checklistTemplate: [],
+      },
+      { userId: superAdminId },
+    );
+    h.nowRef.value = new Date('2026-07-02T06:00:00.000Z');
+    const genOverdue = await h.maintSvc.generatePmSchedules(
+      { planId: overduePlan.id },
+      { userId: superAdminId },
+    );
+    assert.equal(genOverdue.results[0]?.status, 'OVERDUE');
+    const overdueOrderId = genOverdue.results[0]!.orderId!;
+    await h.maintSvc.postponePlan(
+      overduePlan.id,
+      { revisedDueDate: '2026-07-04', reason: 'Scheduled tooling changeover' },
+      { userId: superAdminId },
+    );
+    const reloadedAfterPostpone = await h.maintSvc.getOrderById(overdueOrderId);
+    assert.equal(reloadedAfterPostpone.status, 'SCHEDULED');
   });
 });

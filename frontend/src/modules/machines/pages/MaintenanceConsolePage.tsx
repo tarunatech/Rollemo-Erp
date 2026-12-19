@@ -112,6 +112,7 @@ export function MaintenanceConsolePage() {
     status: statusFilter || undefined,
     blockingHoldActive:
       holdFilter === 'all' ? undefined : holdFilter === 'held',
+    dueDate: dueDateFilter || undefined,
     search: orderSearch.trim() || undefined,
   });
 
@@ -126,11 +127,7 @@ export function MaintenanceConsolePage() {
 
   const { createCorrectiveOrder, createPlan, generateSchedules } = useMaintenanceMutations();
 
-  const orders = useMemo(() => {
-    const raw = ordersQuery.data?.data ?? [];
-    if (!dueDateFilter) return raw;
-    return raw.filter((o) => o.dueDate === dueDateFilter || o.nominalScheduledDate === dueDateFilter);
-  }, [ordersQuery.data?.data, dueDateFilter]);
+  const orders = ordersQuery.data?.data ?? [];
 
   const plans = plansQuery.data?.data ?? [];
 
@@ -551,9 +548,12 @@ export function MaintenanceConsolePage() {
               <Input
                 name="orderDueDateFilter"
                 type="date"
-                label="Filter Due/Nominal Date (Page)"
+                label="Due / Nominal Date"
                 value={dueDateFilter}
-                onChange={(e) => setDueDateFilter(e.target.value)}
+                onChange={(e) => {
+                  setDueDateFilter(e.target.value);
+                  setOrdersPage(1);
+                }}
               />
             </div>
           </Card>

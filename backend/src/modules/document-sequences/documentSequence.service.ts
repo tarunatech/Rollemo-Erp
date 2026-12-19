@@ -26,10 +26,18 @@ export const DEFAULT_DOCUMENT_SEQUENCES: ReadonlyArray<{
   { documentType: 'PURCHASE_ORDER', prefix: 'PO', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'WORK_ORDER', prefix: 'WO', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'QUALITY_REPORT', prefix: 'QC', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'QUALITY_INSPECTION', prefix: 'QIN', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'QUALITY_HANDOVER', prefix: 'QCH', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'QUALITY_REWORK', prefix: 'RWK', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'QUALITY_NCR', prefix: 'NCR', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'QUALITY_CAPA', prefix: 'CAPA', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'QUALITY_COC', prefix: 'COC', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'QUALITY_HELD_RESOLUTION', prefix: 'QHR', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'DELIVERY_CHALLAN', prefix: 'DC', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'INVOICE', prefix: 'INV', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'VENDOR', prefix: 'VND', padding: 5, resetCycle: 'NONE' },
   { documentType: 'BOM', prefix: 'BOM', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'ROUTING', prefix: 'RTG', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'MAINTENANCE_ORDER', prefix: 'MNT', padding: 6, resetCycle: 'CALENDAR_YEAR' },
 ];
 

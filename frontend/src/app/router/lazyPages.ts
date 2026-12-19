@@ -285,3 +285,165 @@ export const LazyMaintenancePlanDetailPage = lazy(() =>
     default: m.MaintenancePlanDetailPage,
   })),
 );
+
+export const LazyPeopleDirectoryPage = lazy(() =>
+  import('@/modules/people/pages/PeopleDirectoryPage').then((m) => ({
+    default: m.PeopleDirectoryPage,
+  })),
+);
+
+export const LazyEmployeeProfileDetailPage = lazy(() =>
+  import('@/modules/people/pages/EmployeeProfileDetailPage').then((m) => ({
+    default: m.EmployeeProfileDetailPage,
+  })),
+);
+
+export const LazyShiftDefinitionsPage = lazy(() =>
+  import('@/modules/people/pages/ShiftDefinitionsPage').then((m) => ({
+    default: m.ShiftDefinitionsPage,
+  })),
+);
+
+export const LazyShiftDetailPage = lazy(() =>
+  import('@/modules/people/pages/ShiftDetailPage').then((m) => ({
+    default: m.ShiftDetailPage,
+  })),
+);
+
+export const LazyShiftCalendarsPage = lazy(() =>
+  import('@/modules/people/pages/ShiftCalendarsPage').then((m) => ({
+    default: m.ShiftCalendarsPage,
+  })),
+);
+
+export const LazyShiftAssignmentsPage = lazy(() =>
+  import('@/modules/people/pages/ShiftAssignmentsPage').then((m) => ({
+    default: m.ShiftAssignmentsPage,
+  })),
+);
+
+export const LazySkillMatrixPage = lazy(() =>
+  import('@/modules/people/pages/SkillMatrixPage').then((m) => ({
+    default: m.SkillMatrixPage,
+  })),
+);
+
+export const LazyReportsLandingPage = lazy(() =>
+  import('@/modules/reports/pages/ReportsLandingPage').then((m) => ({
+    default: m.ReportsLandingPage,
+  })),
+);
+
+export const LazyReportCategoryPage = lazy(() =>
+  import('@/modules/reports/pages/ReportCategoryPage').then((m) => ({
+    default: m.ReportCategoryPage,
+  })),
+);
+
+export const LazyReportViewerPage = lazy(() =>
+  import('@/modules/reports/pages/ReportViewerPage').then((m) => ({
+    default: m.ReportViewerPage,
+  })),
+);
+
+export const LazySettingsHubPage = lazy(() =>
+  import('@/modules/settings/pages/SettingsHubPage').then((m) => ({
+    default: m.SettingsHubPage,
+  })),
+);
+
+export const LazyRbacSyncPage = lazy(() =>
+  import('@/modules/settings/pages/RbacSyncPage').then((m) => ({
+    default: m.RbacSyncPage,
+  })),
+);
+
+export const LazyAuditLedgerPage = lazy(() =>
+  import('@/modules/settings/pages/AuditLedgerPage').then((m) => ({
+    default: m.AuditLedgerPage,
+  })),
+);
+
+export const LazyQualityDashboardPage = lazy(() =>
+  import('@/modules/quality/pages/QualityDashboardPage').then((m) => ({
+    default: m.QualityDashboardPage,
+  })),
+);
+
+export const LazyQualityHandoversPage = lazy(() =>
+  import('@/modules/quality/pages/QualityHandoversPage').then((m) => ({
+    default: m.QualityHandoversPage,
+  })),
+);
+
+export const LazyQualityInspectionsPage = lazy(() =>
+  import('@/modules/quality/pages/QualityInspectionsPage').then((m) => ({
+    default: m.QualityInspectionsPage,
+  })),
+);
+
+export const LazyQualityInspectionWorkspacePage = lazy(() =>
+  import('@/modules/quality/pages/QualityInspectionWorkspacePage').then((m) => ({
+    default: m.QualityInspectionWorkspacePage,
+  })),
+);
+
+export const LazyQualityGatesPage = lazy(() =>
+  import('@/modules/quality/pages/QualityGatesPage').then((m) => ({
+    default: m.QualityGatesPage,
+  })),
+);
+
+export const LazyQualityReworkPage = lazy(() =>
+  import('@/modules/quality/pages/QualityReworkPage').then((m) => ({
+    default: m.QualityReworkPage,
+  })),
+);
+
+export const LazyQualityNcrsPage = lazy(() =>
+  import('@/modules/quality/pages/QualityNcrsPage').then((m) => ({
+    default: m.QualityNcrsPage,
+  })),
+);
+
+export const LazyQualityNcrDetailPage = lazy(() =>
+  import('@/modules/quality/pages/QualityNcrDetailPage').then((m) => ({
+    default: m.QualityNcrDetailPage,
+  })),
+);
+
+export const LazyQualityCapaPage = lazy(() =>
+  import('@/modules/quality/pages/QualityCapaPage').then((m) => ({
+    default: m.QualityCapaPage,
+  })),
+);
+
+export const LazyQualityCalibrationPage = lazy(() =>
+  import('@/modules/quality/pages/QualityCalibrationPage').then((m) => ({
+    default: m.QualityCalibrationPage,
+  })),
+);
+
+export const LazyQualityCertificatesPage = lazy(() =>
+  import('@/modules/quality/pages/QualityCertificatesPage').then((m) => ({
+    default: m.QualityCertificatesPage,
+  })),
+);
+
+export const LazyQualityReportsPage = lazy(() =>
+  import('@/modules/quality/pages/QualityReportsPage').then((m) => ({
+    default: m.QualityReportsPage,
+  })),
+);
+
+export const LazyRoutingRegisterPage = lazy(() =>
+  import('@/modules/routing/pages/RoutingRegisterPage').then((m) => ({
+    default: m.RoutingRegisterPage,
+  })),
+);
+
+export const LazyRoutingWorkspacePage = lazy(() =>
+  import('@/modules/routing/pages/RoutingWorkspacePage').then((m) => ({
+    default: m.RoutingWorkspacePage,
+  })),
+);

@@ -1,10 +1,10 @@
-import { Save } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Save, ShieldAlert } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ROUTES } from '@/app/router/routes';
 import { PageHeader } from '@/components/common';
 import { ErrorState, LoadingState } from '@/components/feedback';
-import { Badge, Button, Card } from '@/components/ui';
+import { Badge, Button, Card, Input } from '@/components/ui';
 import {
   useAssignRolePermissionsMutation,
   usePermissionsListQuery,
@@ -17,7 +17,14 @@ import { useAuthStore } from '@/store/auth.store';
 export function RolePermissionsPage() {
   const { roleId = '' } = useParams<{ roleId: string }>();
   const user = useAuthStore((s) => s.user);
-  const canManage = hasAnyPermission(user, ['admin.roles.manage', 'settings.roles.update']);
+  const canManage = hasAnyPermission(user, [
+    'admin.roles.manage',
+    'settings.roles.assign_permissions',
+    'settings.roles.update',
+  ]);
+  const isSuperAdmin = Boolean(
+    user?.permissions.includes('*') || user?.roles.some((r) => r.code === 'SUPER_ADMIN'),
+  );
 
   const {
     data: roleDetail,
@@ -29,13 +36,14 @@ export function RolePermissionsPage() {
   const { data: allPermissions, isLoading: permsLoading } = usePermissionsListQuery();
   const assignMutation = useAssignRolePermissionsMutation(roleId);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [draftSelectedIds, setDraftSelectedIds] = useState<string[] | null>(null);
+  const [auditReason, setAuditReason] = useState('');
 
-  useEffect(() => {
-    if (roleDetail) {
-      setSelectedIds(roleDetail.permissions.map((p) => p.id));
-    }
-  }, [roleDetail]);
+  const serverIds = useMemo(
+    () => (roleDetail ? roleDetail.permissions.map((p) => p.id) : []),
+    [roleDetail],
+  );
+  const selectedIds = draftSelectedIds ?? serverIds;
 
   const groupedByModule = useMemo(() => {
     const groups = new Map<string, PermissionItem[]>();
@@ -48,9 +56,12 @@ export function RolePermissionsPage() {
   }, [allPermissions]);
 
   const togglePermission = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
+    setDraftSelectedIds((prev) => {
+      const current = prev ?? serverIds;
+      return current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id];
+    });
   };
 
   if (roleLoading || permsLoading) return <LoadingState label="Loading role permissions..." />;
@@ -63,6 +74,24 @@ export function RolePermissionsPage() {
     );
   }
 
+  const isActorAssignedThisRole = Boolean(user?.roles.some((r) => r.id === roleDetail.id));
+  const systemLockedForNonSuperAdmin =
+    !isSuperAdmin && (roleDetail.isSystem || roleDetail.code === 'SUPER_ADMIN' || isActorAssignedThisRole);
+  const effectiveCanManage = canManage && !systemLockedForNonSuperAdmin;
+
+  const actorHeldSet = new Set(user?.permissions ?? []);
+
+  const handleSave = async () => {
+    const trimmed = auditReason.trim();
+    if (trimmed) {
+      await assignMutation.mutateAsync({ permissionIds: selectedIds, reason: trimmed });
+    } else {
+      await assignMutation.mutateAsync(selectedIds);
+    }
+    setDraftSelectedIds(null);
+    setAuditReason('');
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -70,23 +99,45 @@ export function RolePermissionsPage() {
         description="Assign or revoke module.resource.action permissions for this role."
         breadcrumbs={[
           { label: 'Dashboard', to: ROUTES.DASHBOARD },
-          { label: 'Roles', to: ROUTES.ADMIN_ROLES },
+          { label: 'Settings', to: ROUTES.SETTINGS },
+          { label: 'Roles', to: ROUTES.SETTINGS_ROLES },
           { label: 'Permissions' },
         ]}
         actions={
-          canManage && (
+          effectiveCanManage && (
             <Button
               variant="primary"
               size="sm"
               leftIcon={<Save className="h-4 w-4" />}
               isLoading={assignMutation.isPending}
-              onClick={() => void assignMutation.mutateAsync(selectedIds)}
+              onClick={() => void handleSave()}
             >
               Save Permissions ({selectedIds.length})
             </Button>
           )
         }
       />
+
+      {systemLockedForNonSuperAdmin && (
+        <div className="flex items-start gap-2.5 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <span>
+            Privilege protection active: only a Super Admin can alter system roles or roles
+            assigned to your own account.
+          </span>
+        </div>
+      )}
+
+      {effectiveCanManage && (
+        <Card title="Audit Metadata (Optional)">
+          <Input
+            label="Permission Change Reason"
+            placeholder="Optional audit justification for role permission change"
+            value={auditReason}
+            onChange={(e) => setAuditReason(e.target.value)}
+          />
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {groupedByModule.map(([moduleName, perms]) => (
@@ -96,28 +147,37 @@ export function RolePermissionsPage() {
             actions={<Badge tone="neutral">{perms.length}</Badge>}
           >
             <div className="space-y-2">
-              {perms.map((perm) => (
-                <label
-                  key={perm.id}
-                  className="flex cursor-pointer items-start gap-2.5 rounded-md border border-[#E5E2DA] p-2.5 text-sm hover:bg-[#FAF9F5]"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.includes(perm.id)}
-                    disabled={!canManage}
-                    onChange={() => togglePermission(perm.id)}
-                    className="mt-0.5 h-4 w-4 accent-[#F5B800]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-mono text-xs font-semibold text-[#1E1F22]">
-                      {perm.key}
+              {perms.map((perm) => {
+                const actorLacksPermission = !isSuperAdmin && !actorHeldSet.has(perm.key);
+                const disabled = !effectiveCanManage || actorLacksPermission || !perm.isActive;
+                return (
+                  <label
+                    key={perm.id}
+                    className={`flex items-start gap-2.5 rounded-md border border-[#E5E2DA] p-2.5 text-sm ${
+                      disabled ? 'cursor-not-allowed bg-[#FAF9F5] opacity-70' : 'cursor-pointer hover:bg-[#FAF9F5]'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(perm.id)}
+                      disabled={disabled}
+                      onChange={() => togglePermission(perm.id)}
+                      className="mt-0.5 h-4 w-4 accent-[#F5B800]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-semibold text-[#1E1F22]">
+                        <span>{perm.key}</span>
+                        {actorLacksPermission && (
+                          <Badge tone="neutral">Outside your scope</Badge>
+                        )}
+                      </div>
+                      {perm.description && (
+                        <div className="text-xs text-[#5C5F66]">{perm.description}</div>
+                      )}
                     </div>
-                    {perm.description && (
-                      <div className="text-xs text-[#5C5F66]">{perm.description}</div>
-                    )}
-                  </div>
-                </label>
-              ))}
+                  </label>
+                );
+              })}
             </div>
           </Card>
         ))}

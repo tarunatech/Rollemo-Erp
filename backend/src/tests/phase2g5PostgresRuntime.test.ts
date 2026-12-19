@@ -229,10 +229,10 @@ async function seedBaselineCommercialData(ctx: IsolatedPgContext): Promise<Seede
   const now = new Date();
   const period = computePeriodLabel('CALENDAR_YEAR', now);
 
-  // Seed default document sequences if empty
-  const existingSeqs = await db.select().from(schema.documentSequences);
-  if (existingSeqs.length === 0) {
-    await db.insert(schema.documentSequences).values(
+  // Seed any missing default document sequences idempotently
+  await db
+    .insert(schema.documentSequences)
+    .values(
       DEFAULT_DOCUMENT_SEQUENCES.map((seq) => ({
         documentType: seq.documentType,
         prefix: seq.prefix,
@@ -242,8 +242,8 @@ async function seedBaselineCommercialData(ctx: IsolatedPgContext): Promise<Seede
         nextNumber: 1,
         isActive: true,
       })),
-    );
-  }
+    )
+    .onConflictDoNothing();
 
   // Primary organization + secondary organization (for multi-org isolation tests)
   const [orgA] = await db

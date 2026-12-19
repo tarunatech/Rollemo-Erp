@@ -753,11 +753,12 @@ export function createMaintenanceService(deps: MaintenanceServiceDependencies = 
             const orgTz = await requireValidatedOrgTimezone(tx);
             const today = getTodayIsoDateInTimezone(now, orgTz);
             const nextStatus: MaintenanceOrderStatus =
-              lockedOrder.status === 'OVERDUE' && input.revisedDueDate >= today
-                ? addDaysToIsoDate(input.revisedDueDate, -lockedPlan.leadTimeDays) <= today
+              (lockedOrder.status === 'OVERDUE' || lockedOrder.status === 'DUE') &&
+              input.revisedDueDate > today
+                ? 'SCHEDULED'
+                : lockedOrder.status === 'OVERDUE' && input.revisedDueDate === today
                   ? 'DUE'
-                  : 'SCHEDULED'
-                : lockedOrder.status;
+                  : lockedOrder.status;
 
             await repo.updateOrderRow(
               lockedOrder.id,
@@ -1139,6 +1140,12 @@ export function createMaintenanceService(deps: MaintenanceServiceDependencies = 
 
         let assignedEmployeeUserId: string | null = null;
         if (input.assignedEmployeeId) {
+          const permSet = await resolveActorPermissionSet(actor, tx);
+          if (!permSet.has('machines.maintenance.assign')) {
+            throw ApiError.forbidden(
+              'Assigning a maintenance technician requires machines.maintenance.assign permission',
+            );
+          }
           const emp = await resolveActiveEmployeeForAssignment(input.assignedEmployeeId, tx);
           assignedEmployeeUserId = emp.userId;
         }

@@ -217,6 +217,7 @@ export interface MaintenanceRepositoryContract {
       status?: MaintenanceOrderStatus;
       blockingHoldActive?: boolean;
       assignedEmployeeId?: string;
+      dueDate?: string;
       search?: string;
     },
     dbExecutor?: DbExecutor,
@@ -717,6 +718,14 @@ export function createMaintenanceRepository(
       }
       if (filters.assignedEmployeeId) {
         conditions.push(eq(machineMaintenanceOrders.assignedEmployeeId, filters.assignedEmployeeId));
+      }
+      if (filters.dueDate) {
+        conditions.push(
+          or(
+            eq(machineMaintenanceOrders.dueDate, filters.dueDate),
+            eq(machineMaintenanceOrders.nominalScheduledDate, filters.dueDate),
+          )!,
+        );
       }
       if (filters.search) {
         const pattern = `%${escapeIlikePattern(filters.search)}%`;

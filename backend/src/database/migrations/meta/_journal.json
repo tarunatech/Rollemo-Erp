@@ -120,6 +120,62 @@
       "when": 1797570290283,
       "tag": "0016_phase12b1_maintenance",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797575053594,
+      "tag": "0017_phase21b1_shift_definitions",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797576404939,
+      "tag": "0018_phase21b1_shift_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797577535770,
+      "tag": "0019_phase21b2_shift_calendars",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797579625661,
+      "tag": "0020_phase21_assignments_skills_and_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797590186213,
+      "tag": "0021_phase26_settings_rbac_audit_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797594821622,
+      "tag": "0022_phase18_quality_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797667514146,
+      "tag": "0023_phase18_quality_gate_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797668606462,
+      "tag": "0024_phase8_manufacturing_routing",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,9 @@ import { toast } from 'sonner';
 import { CACHE_POLICIES, QUERY_KEYS } from '@/constants/queryKeys';
 import { adminService } from '../services/admin.service';
 import type {
+  AuditEventCategory,
+  AuditEventOutcome,
+  AuditEventSource,
   DocumentResetCycle,
   EmploymentStatus,
   NotificationCategory,
@@ -30,6 +33,22 @@ export function useUpdateOrganizationMutation() {
   });
 }
 
+export function useSettingsOverviewQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.settings.overview,
+    queryFn: () => adminService.getSettingsOverview(),
+    staleTime: CACHE_POLICIES.STANDARD.staleTime,
+  });
+}
+
+export function useSettingsSystemInfoQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.settings.systemInfo,
+    queryFn: () => adminService.getSettingsSystemInfo(),
+    staleTime: CACHE_POLICIES.STATIC.staleTime,
+  });
+}
+
 export function useSettingsQuery(category?: SettingCategory) {
   return useQuery({
     queryKey: QUERY_KEYS.admin.settings(category),
@@ -38,13 +57,35 @@ export function useSettingsQuery(category?: SettingCategory) {
   });
 }
 
+export function useSettingsHistoryQuery(params: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  fromDate?: string;
+  toDate?: string;
+}) {
+  return useQuery({
+    queryKey: QUERY_KEYS.settings.history(params),
+    queryFn: () => adminService.listSettingsHistory(params),
+  });
+}
+
 export function useUpdateSettingsMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (settings: Array<{ key: string; value: unknown }>) =>
-      adminService.updateSettings(settings),
+    mutationFn: (
+      input:
+        | Array<{ key: string; value: unknown }>
+        | { settings: Array<{ key: string; value: unknown }>; reason?: string },
+    ) => {
+      if (Array.isArray(input)) {
+        return adminService.updateSettings(input);
+      }
+      return adminService.updateSettings(input.settings, input.reason);
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin', 'settings'] });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.settings.all });
       toast.success('System settings saved');
     },
   });
@@ -85,11 +126,12 @@ export function useCreateUserMutation() {
 export function useUpdateUserMutation(userId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { email?: string; status?: UserStatus }) =>
+    mutationFn: (payload: { email?: string; status?: UserStatus; reason?: string }) =>
       adminService.updateUser(userId, payload),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.admin.users.all });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.admin.users.detail(userId) });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.settings.all });
       toast.success('User account updated');
     },
   });
@@ -98,10 +140,14 @@ export function useUpdateUserMutation(userId: string) {
 export function useAssignUserRolesMutation(userId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (roleIds: string[]) => adminService.assignUserRoles(userId, roleIds),
+    mutationFn: (input: string[] | { roleIds: string[]; reason?: string }) =>
+      Array.isArray(input)
+        ? adminService.assignUserRoles(userId, input)
+        : adminService.assignUserRoles(userId, input.roleIds, input.reason),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.admin.users.all });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.admin.users.detail(userId) });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.settings.all });
       toast.success('User roles updated');
     },
   });
@@ -225,12 +271,35 @@ export function useUpdateRoleMutation() {
 export function useAssignRolePermissionsMutation(roleId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (permissionIds: string[]) =>
-      adminService.assignRolePermissions(roleId, permissionIds),
+    mutationFn: (input: string[] | { permissionIds: string[]; reason?: string }) =>
+      Array.isArray(input)
+        ? adminService.assignRolePermissions(roleId, input)
+        : adminService.assignRolePermissions(roleId, input.permissionIds, input.reason),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.admin.roles.all });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.admin.roles.detail(roleId) });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.settings.all });
       toast.success('Role permissions updated');
+    },
+  });
+}
+
+export function useRbacSyncPreviewQuery() {
+  return useQuery({
+    queryKey: QUERY_KEYS.settings.rbacSyncPreview,
+    queryFn: () => adminService.previewRbacSync(),
+  });
+}
+
+export function useExecuteRbacSyncMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reason?: string) => adminService.executeRbacSync(reason),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.settings.all });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.admin.roles.all });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.admin.permissions });
+      toast.success('RBAC permission catalog synchronized');
     },
   });
 }
@@ -266,6 +335,13 @@ export function useAuditLogsQuery(params: {
   limit?: number;
   module?: string;
   action?: string;
+  entityType?: string;
+  entityId?: string;
+  eventSource?: 'ALL' | AuditEventSource;
+  eventCategory?: 'ALL' | AuditEventCategory;
+  outcome?: 'ALL' | AuditEventOutcome;
+  sortBy?: 'createdAt' | 'module' | 'action';
+  sortDir?: 'asc' | 'desc';
   search?: string;
   fromDate?: string;
   toDate?: string;

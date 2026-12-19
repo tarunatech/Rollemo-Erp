@@ -205,6 +205,7 @@ export const listMaintenanceOrdersQuerySchema = z
       .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
       .optional(),
     assignedEmployeeId: uuidSchema.optional(),
+    dueDate: isoDateSchema.optional(),
     search: z.string().trim().max(120).optional(),
   })
   .strict();

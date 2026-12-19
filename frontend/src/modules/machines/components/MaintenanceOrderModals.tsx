@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Modal, Select } from '@/components/ui';
-import type { EmployeeProfile } from '@/modules/admin/types/admin.types';
+import { OperationalEmployeeSelector } from '@/modules/people/components/OperationalEmployeeSelector';
 import {
   assignTechnicianFormSchema,
   cancelMaintenanceOrderFormSchema,
@@ -174,7 +174,8 @@ export function CreateBreakdownModal(props: CreateBreakdownModalProps) {
 interface AssignTechnicianModalProps {
   open: boolean;
   onClose: () => void;
-  employees: EmployeeProfile[];
+  canReadOperationalEmployees: boolean;
+  currentEmployee: MaintenanceOrderDetailRecord['assignedEmployee'];
   currentEmployeeId: string | null;
   isPending: boolean;
   errorMessage: string | null;
@@ -184,25 +185,22 @@ interface AssignTechnicianModalProps {
 export function AssignTechnicianModal({
   open,
   onClose,
-  employees,
+  canReadOperationalEmployees,
+  currentEmployee,
   currentEmployeeId,
   isPending,
   errorMessage,
   onSubmit,
 }: AssignTechnicianModalProps) {
   const [selectedId, setSelectedId] = useState(currentEmployeeId ?? '');
-  const [manualId, setManualId] = useState('');
   const [error, setError] = useState<string | null>(null);
-
-  const activeEmployees = employees.filter((e) => e.isActive && e.employmentStatus === 'ACTIVE');
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isPending) return;
-    const candidate = activeEmployees.length > 0 ? selectedId : manualId;
-    const parsed = assignTechnicianFormSchema.safeParse({ assignedEmployeeId: candidate });
+    if (isPending || !canReadOperationalEmployees) return;
+    const parsed = assignTechnicianFormSchema.safeParse({ assignedEmployeeId: selectedId });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Select a valid active technician.');
+      setError('Select an eligible active employee to assign.');
       return;
     }
     setError(null);
@@ -212,32 +210,16 @@ export function AssignTechnicianModal({
   return (
     <Modal open={open} onClose={onClose} title="Assign Maintenance Technician">
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {activeEmployees.length > 0 ? (
-          <Select
-            name="assignedEmployeeId"
-            label="Active Employee *"
-            value={selectedId}
-            onChange={(e) => setSelectedId(e.target.value)}
-            error={error ?? undefined}
-            options={[
-              { value: '', label: 'Select technician...' },
-              ...activeEmployees.map((emp) => ({
-                value: emp.id,
-                label: `${emp.employeeCode} — ${emp.firstName} ${emp.lastName}${emp.designation ? ` (${emp.designation})` : ''}`,
-              })),
-            ]}
-          />
-        ) : (
-          <Input
-            name="assignedEmployeeUuid"
-            label="Technician Employee ID (UUID) *"
-            value={manualId}
-            onChange={(e) => setManualId(e.target.value)}
-            placeholder="00000000-0000-4000-8000-000000000000"
-            error={error ?? undefined}
-            hint="Active employee directory requires admin.employees.view; paste active employee UUID directly."
-          />
-        )}
+        <OperationalEmployeeSelector
+          enabled={open && canReadOperationalEmployees}
+          selectedEmployeeId={selectedId}
+          currentAssignedEmployee={currentEmployee}
+          onSelect={(emp) => {
+            setSelectedId(emp.id);
+            setError(null);
+          }}
+          error={error}
+        />
 
         {errorMessage && (
           <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -249,9 +231,11 @@ export function AssignTechnicianModal({
           <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isPending}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="sm" isLoading={isPending}>
-            Assign Technician
-          </Button>
+          {canReadOperationalEmployees && (
+            <Button type="submit" variant="primary" size="sm" isLoading={isPending}>
+              Assign Technician
+            </Button>
+          )}
         </div>
       </form>
     </Modal>

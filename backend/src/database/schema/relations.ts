@@ -65,6 +65,27 @@ import {
 } from "./rbac.schema.js";
 import { securityEvents } from "./securityEvents.schema.js";
 import { refreshTokens, sessions } from "./sessions.schema.js";
+import {
+  shiftBreakIntervals,
+  shiftDefinitionRevisions,
+  shiftDefinitions,
+} from "./shifts.schema.js";
+import {
+  shiftCalendarExceptions,
+  shiftCalendarHolidays,
+  shiftCalendarShiftSchedules,
+  shiftCalendarWeeklyOffRules,
+  shiftCalendars,
+} from "./shiftCalendars.schema.js";
+import { employeeShiftAssignments } from "./shiftAssignments.schema.js";
+import {
+  employeeSkillDocuments,
+  employeeSkills,
+  skillCategories,
+  skillDefinitions,
+  skillProficiencyLevels,
+  skillProficiencyScales,
+} from "./skills.schema.js";
 import { employeeProfiles, users } from "./users.schema.js";
 import {
   vendorAddresses,
@@ -97,11 +118,13 @@ export const usersRelations = relations(users, ({ one, many }) => ({
 
 export const employeeProfilesRelations = relations(
   employeeProfiles,
-  ({ one }) => ({
+  ({ one, many }) => ({
     user: one(users, {
       fields: [employeeProfiles.userId],
       references: [users.id],
     }),
+    shiftAssignments: many(employeeShiftAssignments),
+    skills: many(employeeSkills),
   }),
 );
 
@@ -1291,6 +1314,234 @@ export const machineMaintenanceOrderEventsRelations = relations(
     maintenanceOrder: one(machineMaintenanceOrders, {
       fields: [machineMaintenanceOrderEvents.maintenanceOrderId],
       references: [machineMaintenanceOrders.id],
+    }),
+  }),
+);
+
+export const shiftDefinitionsRelations = relations(
+  shiftDefinitions,
+  ({ one, many }) => ({
+    currentRevision: one(shiftDefinitionRevisions, {
+      fields: [shiftDefinitions.currentRevisionId],
+      references: [shiftDefinitionRevisions.id],
+      relationName: "shiftDefinitionCurrentRevision",
+    }),
+    revisions: many(shiftDefinitionRevisions, {
+      relationName: "shiftDefinitionRevisions",
+    }),
+    createdByUser: one(users, {
+      fields: [shiftDefinitions.createdBy],
+      references: [users.id],
+      relationName: "shiftDefinitionCreatedBy",
+    }),
+    updatedByUser: one(users, {
+      fields: [shiftDefinitions.updatedBy],
+      references: [users.id],
+      relationName: "shiftDefinitionUpdatedBy",
+    }),
+    deactivatedByUser: one(users, {
+      fields: [shiftDefinitions.deactivatedBy],
+      references: [users.id],
+      relationName: "shiftDefinitionDeactivatedBy",
+    }),
+  }),
+);
+
+export const shiftDefinitionRevisionsRelations = relations(
+  shiftDefinitionRevisions,
+  ({ one, many }) => ({
+    shiftDefinition: one(shiftDefinitions, {
+      fields: [shiftDefinitionRevisions.shiftDefinitionId],
+      references: [shiftDefinitions.id],
+      relationName: "shiftDefinitionRevisions",
+    }),
+    breaks: many(shiftBreakIntervals),
+    createdByUser: one(users, {
+      fields: [shiftDefinitionRevisions.createdBy],
+      references: [users.id],
+      relationName: "shiftRevisionCreatedBy",
+    }),
+    supersededByUser: one(users, {
+      fields: [shiftDefinitionRevisions.supersededBy],
+      references: [users.id],
+      relationName: "shiftRevisionSupersededBy",
+    }),
+  }),
+);
+
+export const shiftBreakIntervalsRelations = relations(
+  shiftBreakIntervals,
+  ({ one }) => ({
+    revision: one(shiftDefinitionRevisions, {
+      fields: [shiftBreakIntervals.shiftRevisionId],
+      references: [shiftDefinitionRevisions.id],
+    }),
+  }),
+);
+
+export const shiftCalendarsRelations = relations(shiftCalendars, ({ many }) => ({
+  weeklyOffRules: many(shiftCalendarWeeklyOffRules),
+  shiftSchedules: many(shiftCalendarShiftSchedules),
+  holidays: many(shiftCalendarHolidays),
+  exceptions: many(shiftCalendarExceptions),
+}));
+
+export const shiftCalendarWeeklyOffRulesRelations = relations(
+  shiftCalendarWeeklyOffRules,
+  ({ one }) => ({
+    calendar: one(shiftCalendars, {
+      fields: [shiftCalendarWeeklyOffRules.calendarId],
+      references: [shiftCalendars.id],
+    }),
+    shiftDefinition: one(shiftDefinitions, {
+      fields: [shiftCalendarWeeklyOffRules.shiftDefinitionId],
+      references: [shiftDefinitions.id],
+    }),
+  }),
+);
+
+export const shiftCalendarShiftSchedulesRelations = relations(
+  shiftCalendarShiftSchedules,
+  ({ one }) => ({
+    calendar: one(shiftCalendars, {
+      fields: [shiftCalendarShiftSchedules.calendarId],
+      references: [shiftCalendars.id],
+    }),
+    shiftDefinition: one(shiftDefinitions, {
+      fields: [shiftCalendarShiftSchedules.shiftDefinitionId],
+      references: [shiftDefinitions.id],
+    }),
+  }),
+);
+
+export const shiftCalendarHolidaysRelations = relations(
+  shiftCalendarHolidays,
+  ({ one }) => ({
+    calendar: one(shiftCalendars, {
+      fields: [shiftCalendarHolidays.calendarId],
+      references: [shiftCalendars.id],
+    }),
+    shiftDefinition: one(shiftDefinitions, {
+      fields: [shiftCalendarHolidays.shiftDefinitionId],
+      references: [shiftDefinitions.id],
+    }),
+  }),
+);
+
+export const shiftCalendarExceptionsRelations = relations(
+  shiftCalendarExceptions,
+  ({ one }) => ({
+    calendar: one(shiftCalendars, {
+      fields: [shiftCalendarExceptions.calendarId],
+      references: [shiftCalendars.id],
+    }),
+    targetShiftDefinition: one(shiftDefinitions, {
+      fields: [shiftCalendarExceptions.targetShiftDefinitionId],
+      references: [shiftDefinitions.id],
+      relationName: "shiftCalExceptionTarget",
+    }),
+    substituteShiftDefinition: one(shiftDefinitions, {
+      fields: [shiftCalendarExceptions.substituteShiftDefinitionId],
+      references: [shiftDefinitions.id],
+      relationName: "shiftCalExceptionSubstitute",
+    }),
+  }),
+);
+
+export const employeeShiftAssignmentsRelations = relations(
+  employeeShiftAssignments,
+  ({ one }) => ({
+    employee: one(employeeProfiles, {
+      fields: [employeeShiftAssignments.employeeId],
+      references: [employeeProfiles.id],
+    }),
+    shiftDefinition: one(shiftDefinitions, {
+      fields: [employeeShiftAssignments.shiftDefinitionId],
+      references: [shiftDefinitions.id],
+    }),
+    calendar: one(shiftCalendars, {
+      fields: [employeeShiftAssignments.calendarId],
+      references: [shiftCalendars.id],
+    }),
+    supersededByAssignment: one(employeeShiftAssignments, {
+      fields: [employeeShiftAssignments.supersededByAssignmentId],
+      references: [employeeShiftAssignments.id],
+      relationName: "shiftAssignmentSupersession",
+    }),
+  }),
+);
+
+export const skillCategoriesRelations = relations(skillCategories, ({ many }) => ({
+  skills: many(skillDefinitions),
+}));
+
+export const skillProficiencyScalesRelations = relations(
+  skillProficiencyScales,
+  ({ many }) => ({
+    levels: many(skillProficiencyLevels),
+    skills: many(skillDefinitions),
+  }),
+);
+
+export const skillProficiencyLevelsRelations = relations(
+  skillProficiencyLevels,
+  ({ one }) => ({
+    scale: one(skillProficiencyScales, {
+      fields: [skillProficiencyLevels.scaleId],
+      references: [skillProficiencyScales.id],
+    }),
+  }),
+);
+
+export const skillDefinitionsRelations = relations(
+  skillDefinitions,
+  ({ one, many }) => ({
+    category: one(skillCategories, {
+      fields: [skillDefinitions.categoryId],
+      references: [skillCategories.id],
+    }),
+    proficiencyScale: one(skillProficiencyScales, {
+      fields: [skillDefinitions.proficiencyScaleId],
+      references: [skillProficiencyScales.id],
+    }),
+    employeeSkills: many(employeeSkills),
+  }),
+);
+
+export const employeeSkillsRelations = relations(
+  employeeSkills,
+  ({ one, many }) => ({
+    employee: one(employeeProfiles, {
+      fields: [employeeSkills.employeeId],
+      references: [employeeProfiles.id],
+    }),
+    skill: one(skillDefinitions, {
+      fields: [employeeSkills.skillId],
+      references: [skillDefinitions.id],
+    }),
+    proficiencyLevel: one(skillProficiencyLevels, {
+      fields: [employeeSkills.proficiencyLevelId],
+      references: [skillProficiencyLevels.id],
+    }),
+    supersedesRecord: one(employeeSkills, {
+      fields: [employeeSkills.supersedesRecordId],
+      references: [employeeSkills.id],
+      relationName: "employeeSkillSupersession",
+    }),
+    documents: many(employeeSkillDocuments),
+  }),
+);
+
+export const employeeSkillDocumentsRelations = relations(
+  employeeSkillDocuments,
+  ({ one }) => ({
+    employeeSkill: one(employeeSkills, {
+      fields: [employeeSkillDocuments.employeeSkillId],
+      references: [employeeSkills.id],
+    }),
+    document: one(documents, {
+      fields: [employeeSkillDocuments.documentId],
+      references: [documents.id],
     }),
   }),
 );

@@ -3,6 +3,8 @@ import { getDb, type DbExecutor } from '../../database/index.js';
 import { normalizeEmail } from '../../database/rbac.utils.js';
 import {
   employeeProfiles,
+  permissions,
+  rolePermissions,
   roles,
   userRoles,
   users,
@@ -84,6 +86,10 @@ export interface UserAdminRepositoryContract {
     roleIds: readonly string[],
     tx?: DbExecutor,
   ): Promise<Array<{ id: string; code: string; name: string; isSystem: boolean; isActive: boolean }>>;
+  findRolePermissionsByRoleIds?(
+    roleIds: readonly string[],
+    tx?: DbExecutor,
+  ): Promise<Map<string, string[]>>;
 }
 
 export function createUserAdminRepository(
@@ -324,6 +330,26 @@ export function createUserAdminRepository(
         })
         .from(roles)
         .where(inArray(roles.id, Array.from(new Set(roleIds))));
+    },
+
+    async findRolePermissionsByRoleIds(roleIds: readonly string[], tx?: DbExecutor) {
+      const result = new Map<string, string[]>();
+      if (roleIds.length === 0) return result;
+      const executor = tx ?? getExecutor();
+      const rows = await executor
+        .select({
+          roleId: rolePermissions.roleId,
+          permissionKey: permissions.key,
+        })
+        .from(rolePermissions)
+        .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
+        .where(inArray(rolePermissions.roleId, Array.from(new Set(roleIds))));
+      for (const row of rows) {
+        const current = result.get(row.roleId) ?? [];
+        current.push(row.permissionKey);
+        result.set(row.roleId, current);
+      }
+      return result;
     },
   };
 }

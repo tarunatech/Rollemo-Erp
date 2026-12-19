@@ -4,6 +4,7 @@ import { LoadingState, RouteErrorBoundary } from "@/components/feedback";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { MainLayout } from "@/layouts/MainLayout";
 import {
+  LazyAuditLedgerPage,
   LazyAuditLogsPage,
   LazyBomCreatePage,
   LazyBomDetailPage,
@@ -17,13 +18,26 @@ import {
   LazyCustomersListPage,
   LazyDashboardPage,
   LazyDocumentNumberingPage,
-  LazyEmployeesListPage,
+  LazyEmployeeProfileDetailPage,
   LazyItemMasterImportPage,
   LazyLoginPage,
   LazyNotificationsPage,
   LazyOrganizationProfilePage,
   LazyPartDetailPage,
   LazyPartsListPage,
+  LazyPeopleDirectoryPage,
+  LazyRbacSyncPage,
+  LazyReportCategoryPage,
+  LazyReportsLandingPage,
+  LazyReportViewerPage,
+  LazyRoutingRegisterPage,
+  LazyRoutingWorkspacePage,
+  LazySettingsHubPage,
+  LazyShiftDefinitionsPage,
+  LazyShiftDetailPage,
+  LazyShiftCalendarsPage,
+  LazyShiftAssignmentsPage,
+  LazySkillMatrixPage,
   LazyRawMaterialDetailPage,
   LazyRawMaterialsListPage,
   LazyEnquiriesListPage,
@@ -51,6 +65,18 @@ import {
   LazyVendorsListPage,
   LazySalesOrdersRegisterPage,
   LazySalesOrderWorkspacePage,
+  LazyQualityDashboardPage,
+  LazyQualityHandoversPage,
+  LazyQualityInspectionsPage,
+  LazyQualityInspectionWorkspacePage,
+  LazyQualityGatesPage,
+  LazyQualityReworkPage,
+  LazyQualityNcrsPage,
+  LazyQualityNcrDetailPage,
+  LazyQualityCapaPage,
+  LazyQualityCalibrationPage,
+  LazyQualityCertificatesPage,
+  LazyQualityReportsPage,
   LazySalesOrderCreatePage,
   LazyMachinesRegisterPage,
   LazyMachineCreatePage,
@@ -117,6 +143,10 @@ export const router = createBrowserRouter([
                 path: ROUTES.ADMIN_ORGANIZATION,
                 element: <LazyOrganizationProfilePage />,
               },
+              {
+                path: ROUTES.SETTINGS_ORGANIZATION,
+                element: <LazyOrganizationProfilePage />,
+              },
             ],
           },
           {
@@ -136,6 +166,14 @@ export const router = createBrowserRouter([
               },
               {
                 path: ROUTES.ADMIN_USER_DETAIL,
+                element: <LazyUserDetailPage />,
+              },
+              {
+                path: ROUTES.SETTINGS_USERS,
+                element: <LazyUsersListPage />,
+              },
+              {
+                path: ROUTES.SETTINGS_USER_DETAIL,
                 element: <LazyUserDetailPage />,
               },
             ],
@@ -159,6 +197,71 @@ export const router = createBrowserRouter([
                 path: ROUTES.ADMIN_ROLE_PERMISSIONS,
                 element: <LazyRolePermissionsPage />,
               },
+              {
+                path: ROUTES.SETTINGS_ROLES,
+                element: <LazyRolesListPage />,
+              },
+              {
+                path: ROUTES.SETTINGS_ROLE_PERMISSIONS,
+                element: <LazyRolePermissionsPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermissions={["people.shifts.read"]} />,
+            children: [
+              {
+                path: ROUTES.PEOPLE_SHIFTS,
+                element: <LazyShiftDefinitionsPage />,
+              },
+              {
+                path: ROUTES.PEOPLE_SHIFT_DETAIL,
+                element: <LazyShiftDetailPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermissions={["people.shift_calendars.read"]} />,
+            children: [
+              {
+                path: ROUTES.PEOPLE_CALENDARS,
+                element: <LazyShiftCalendarsPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "people.shift_assignments.read",
+                  "people.shift_assignments.read_self",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.PEOPLE_ASSIGNMENTS,
+                element: <LazyShiftAssignmentsPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "people.skills.read",
+                  "people.skills.verify",
+                  "people.skills.read_self",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.PEOPLE_SKILLS,
+                element: <LazySkillMatrixPage />,
+              },
             ],
           },
           {
@@ -173,8 +276,51 @@ export const router = createBrowserRouter([
             ),
             children: [
               {
+                path: ROUTES.PEOPLE,
+                element: <LazyPeopleDirectoryPage />,
+              },
+              {
+                path: ROUTES.PEOPLE_DETAIL,
+                element: <LazyEmployeeProfileDetailPage />,
+              },
+              {
                 path: ROUTES.ADMIN_EMPLOYEES,
-                element: <LazyEmployeesListPage />,
+                element: <Navigate to={ROUTES.PEOPLE} replace />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "reports.analytics.read",
+                  "reports.executive.read",
+                  "reports.sales.read",
+                  "reports.costing.read",
+                  "reports.engineering.read",
+                  "reports.production.read",
+                  "reports.machines.read",
+                  "reports.quality.read",
+                  "reports.procurement.read",
+                  "reports.inventory.read",
+                  "reports.finance.read",
+                  "reports.people.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.REPORTS,
+                element: <LazyReportsLandingPage />,
+              },
+              {
+                path: ROUTES.REPORTS_CATEGORY,
+                element: <LazyReportCategoryPage />,
+              },
+              {
+                path: ROUTES.REPORTS_VIEW,
+                element: <LazyReportViewerPage />,
               },
             ],
           },
@@ -184,6 +330,50 @@ export const router = createBrowserRouter([
                 requiredPermissions={[
                   "admin.settings.view",
                   "settings.system.read",
+                  "settings.security.read",
+                  "admin.organization.view",
+                  "admin.users.view",
+                  "settings.users.read",
+                  "admin.roles.view",
+                  "settings.roles.read",
+                  "admin.audit_logs.view",
+                  "settings.audit.read",
+                  "settings.rbac.sync",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.SETTINGS,
+                element: <LazySettingsHubPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "settings.rbac.sync",
+                  "settings.permissions.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.SETTINGS_RBAC_SYNC,
+                element: <LazyRbacSyncPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "admin.settings.view",
+                  "settings.system.read",
+                  "settings.security.read",
                 ]}
                 requireAll={false}
               />
@@ -211,6 +401,10 @@ export const router = createBrowserRouter([
                 path: ROUTES.ADMIN_DOCUMENT_SEQUENCES,
                 element: <LazyDocumentNumberingPage />,
               },
+              {
+                path: ROUTES.SETTINGS_DOCUMENT_NUMBERING,
+                element: <LazyDocumentNumberingPage />,
+              },
             ],
           },
           {
@@ -218,6 +412,8 @@ export const router = createBrowserRouter([
               <ProtectedRoute
                 requiredPermissions={[
                   "admin.audit_logs.view",
+                  "settings.audit.read",
+                  "settings.audit_sensitive.read",
                   "settings.security_events.read",
                 ]}
                 requireAll={false}
@@ -227,6 +423,10 @@ export const router = createBrowserRouter([
               {
                 path: ROUTES.ADMIN_AUDIT_LOGS,
                 element: <LazyAuditLogsPage />,
+              },
+              {
+                path: ROUTES.SETTINGS_AUDIT_LEDGER,
+                element: <LazyAuditLedgerPage />,
               },
             ],
           },
@@ -599,6 +799,196 @@ export const router = createBrowserRouter([
               {
                 path: ROUTES.MACHINE_EDIT,
                 element: <LazyMachineEditPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.dashboard.read",
+                  "quality.inspections.read",
+                  "quality.gates.read",
+                  "quality.ncr.read",
+                  "quality.calibration.read",
+                  "quality.certificates.read",
+                  "quality.reports.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY,
+                element: <LazyQualityDashboardPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.inspections.read",
+                  "production.orders.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY_HANDOVERS,
+                element: <LazyQualityHandoversPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="quality.inspections.read" />,
+            children: [
+              {
+                path: ROUTES.QUALITY_INSPECTIONS,
+                element: <LazyQualityInspectionsPage />,
+              },
+              {
+                path: ROUTES.QUALITY_INSPECTION_DETAIL,
+                element: <LazyQualityInspectionWorkspacePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.gates.read",
+                  "quality.gates.manage",
+                  "quality.inspections.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY_GATES,
+                element: <LazyQualityGatesPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.rework.manage",
+                  "quality.inspections.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY_REWORK,
+                element: <LazyQualityReworkPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.ncr.read",
+                  "quality.inspections.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY_NCRS,
+                element: <LazyQualityNcrsPage />,
+              },
+              {
+                path: ROUTES.QUALITY_NCR_DETAIL,
+                element: <LazyQualityNcrDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.capa.manage",
+                  "quality.ncr.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY_CAPA,
+                element: <LazyQualityCapaPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.calibration.read",
+                  "quality.calibration.manage",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY_CALIBRATION,
+                element: <LazyQualityCalibrationPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.certificates.read",
+                  "quality.inspections.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY_CERTIFICATES,
+                element: <LazyQualityCertificatesPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "quality.reports.read",
+                  "quality.ncr.read",
+                  "reports.quality.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.QUALITY_REPORTS,
+                element: <LazyQualityReportsPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermissions={["routing.plans.read"]} />,
+            children: [
+              {
+                path: ROUTES.ROUTING,
+                element: <LazyRoutingRegisterPage />,
+              },
+              {
+                path: ROUTES.ROUTING_DETAIL,
+                element: <LazyRoutingWorkspacePage />,
               },
             ],
           },

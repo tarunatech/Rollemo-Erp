@@ -13,3 +13,4 @@ export * from './rbacAdmin.service.js';
 export * from './rbacAdmin.controller.js';
 export * from './rbacAdmin.routes.js';
 export * from './rbacAdmin.validation.js';
+export * from './rbacSync.service.js';

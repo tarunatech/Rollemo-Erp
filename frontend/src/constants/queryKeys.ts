@@ -37,6 +37,11 @@ export function createModuleQueryKeys<TFilters = Record<string, unknown>>(
 
 export const QUERY_KEYS = {
   health: ["health"] as const,
+  dashboard: {
+    all: ["dashboard"] as const,
+    cockpit: (filters?: Record<string, unknown>) =>
+      ["dashboard", "cockpit", filters ?? {}] as const,
+  },
   auth: {
     all: ["auth"] as const,
     me: ["auth", "me"] as const,
@@ -54,6 +59,16 @@ export const QUERY_KEYS = {
     permissions: ["admin", "permissions"] as const,
     documentSequences: ["admin", "document-sequences"] as const,
     auditLogs: createModuleQueryKeys("admin-audit-logs"),
+  },
+  settings: {
+    all: ["settings"] as const,
+    overview: ["settings", "overview"] as const,
+    systemInfo: ["settings", "system-info"] as const,
+    history: (filters?: Record<string, unknown>) =>
+      ["settings", "history", filters ?? {}] as const,
+    rbacSyncPreview: ["settings", "rbac-sync-preview"] as const,
+    auditLedger: (filters?: Record<string, unknown>) =>
+      ["settings", "audit-ledger", filters ?? {}] as const,
   },
   notifications: {
     all: ["notifications"] as const,
@@ -217,5 +232,95 @@ export const QUERY_KEYS = {
     maintenanceOrders: createModuleQueryKeys("machine-maintenance-orders"),
     maintenanceOrderDocs: (orderId: string) =>
       ["machine-maintenance-orders", "documents", orderId] as const,
+  },
+  people: {
+    employees: createModuleQueryKeys("people-employees"),
+    operationalEmployees: createModuleQueryKeys("people-operational-employees"),
+    shifts: {
+      ...createModuleQueryKeys("people-shifts"),
+      revisions: (shiftId: string) => ["people-shifts", "revisions", shiftId] as const,
+    },
+    shiftCalendars: {
+      ...createModuleQueryKeys("people-shift-calendars"),
+      resolve: (calendarId: string, params?: Record<string, unknown>) =>
+        ["people-shift-calendars", "resolve", calendarId, params ?? {}] as const,
+    },
+    shiftAssignments: {
+      ...createModuleQueryKeys("people-shift-assignments"),
+      resolve: (params?: Record<string, unknown>) =>
+        ["people-shift-assignments", "resolve", params ?? {}] as const,
+      byEmployee: (employeeId: string, params?: Record<string, unknown>) =>
+        ["people-shift-assignments", "by-employee", employeeId, params ?? {}] as const,
+      byShift: (shiftId: string, params?: Record<string, unknown>) =>
+        ["people-shift-assignments", "by-shift", shiftId, params ?? {}] as const,
+      mine: (params?: Record<string, unknown>) =>
+        ["people-shift-assignments", "mine", params ?? {}] as const,
+      mineResolve: (params?: Record<string, unknown>) =>
+        ["people-shift-assignments", "mine-resolve", params ?? {}] as const,
+    },
+    skills: {
+      all: ["people-skills"] as const,
+      categories: (params?: Record<string, unknown>) =>
+        ["people-skills", "categories", params ?? {}] as const,
+      scales: ["people-skills", "scales"] as const,
+      definitions: (params?: Record<string, unknown>) =>
+        ["people-skills", "definitions", params ?? {}] as const,
+      matrix: (params?: Record<string, unknown>) =>
+        ["people-skills", "matrix", params ?? {}] as const,
+      expiring: (params?: Record<string, unknown>) =>
+        ["people-skills", "expiring", params ?? {}] as const,
+      missing: (params?: Record<string, unknown>) =>
+        ["people-skills", "missing", params ?? {}] as const,
+      verificationQueue: (params?: Record<string, unknown>) =>
+        ["people-skills", "verification-queue", params ?? {}] as const,
+      employeeSkills: (params?: Record<string, unknown>) =>
+        ["people-skills", "employee-skills", params ?? {}] as const,
+      employeeSkillDetail: (recordId: string) =>
+        ["people-skills", "employee-skill", recordId] as const,
+      mine: (params?: Record<string, unknown>) =>
+        ["people-skills", "mine", params ?? {}] as const,
+    },
+  },
+  reports: {
+    all: ["reports"] as const,
+    catalog: () => ["reports", "catalog"] as const,
+    filterOptions: () => ["reports", "filter-options"] as const,
+    executive: (params?: Record<string, unknown>) =>
+      ["reports", "executive", params ?? {}] as const,
+    categorySummary: (category: string, params?: Record<string, unknown>) =>
+      ["reports", "category", category, params ?? {}] as const,
+    detail: (reportKey: string, params?: Record<string, unknown>) =>
+      ["reports", "detail", reportKey, params ?? {}] as const,
+  },
+  quality: {
+    all: ["quality"] as const,
+    dashboard: ["quality", "dashboard"] as const,
+    plans: createModuleQueryKeys("quality-plans"),
+    gates: createModuleQueryKeys("quality-gates"),
+    equipment: {
+      ...createModuleQueryKeys("quality-equipment"),
+      impactReviews: ["quality-equipment", "impact-reviews"] as const,
+    },
+    workOrders: createModuleQueryKeys("quality-work-orders"),
+    handovers: createModuleQueryKeys("quality-handovers"),
+    inspections: createModuleQueryKeys("quality-inspections"),
+    reworkOrders: createModuleQueryKeys("quality-rework-orders"),
+    rejections: createModuleQueryKeys("quality-rejections"),
+    vendorScorecards: (vendorId?: string) =>
+      ["quality", "vendor-scorecards", vendorId ?? "ALL"] as const,
+    ncrs: createModuleQueryKeys("quality-ncrs"),
+    capas: createModuleQueryKeys("quality-capas"),
+    certificates: createModuleQueryKeys("quality-certificates"),
+    finishedGoodsEligibility: (workOrderId?: string) =>
+      ["quality", "finished-goods-eligibility", workOrderId ?? "ALL"] as const,
+  },
+  routing: {
+    all: ["routing"] as const,
+    lookups: ["routing", "lookups"] as const,
+    list: (params?: Record<string, unknown>) => ["routing", "list", params ?? {}] as const,
+    detail: (routingId: string, revisionId?: string) =>
+      ["routing", "detail", routingId, revisionId ?? "DEFAULT"] as const,
+    compare: (routingId: string, baseRevisionId: string, targetRevisionId: string) =>
+      ["routing", "compare", routingId, baseRevisionId, targetRevisionId] as const,
   },
 } as const;

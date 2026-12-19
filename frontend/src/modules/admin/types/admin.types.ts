@@ -34,9 +34,87 @@ export interface SystemSettingItem {
   value: unknown;
   description: string | null;
   isPublic: boolean;
+  isSensitive?: boolean;
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SettingsSystemInfo {
+  application: string;
+  architectureVersion: string;
+  environment: string;
+  organizationCode: string;
+  organizationName: string;
+  timezone: string;
+  locale: string;
+  defaultCurrency: string;
+  securityPosture: {
+    csrfProtectionEnabled: boolean;
+    httpOnlySessionCookies: boolean;
+    cookieSameSitePolicy: string;
+    appendOnlyAuditTriggersEnabled: boolean;
+  };
+}
+
+export interface SettingsOverview {
+  organization: {
+    name: string;
+    legalName: string;
+    code: string;
+    defaultCurrency: string;
+    timezone: string;
+  } | null;
+  systemInfo: SettingsSystemInfo | null;
+  counts: {
+    totalUsers: number | null;
+    totalRoles: number | null;
+    activeRoles: number | null;
+    totalAuditEntries: number | null;
+  };
+  rbacSync: {
+    isInSync: boolean;
+    missingPermissionsCount: number;
+    missingRolesCount: number;
+    superAdminMissingCount: number;
+    catalogPermissionCount: number;
+    databasePermissionCount: number;
+  } | null;
+  recentAuditEntries: AuditLedgerItem[];
+}
+
+export interface RbacSyncPreview {
+  catalogPermissionCount: number;
+  catalogRoleCount: number;
+  databasePermissionCount: number;
+  databaseRoleCount: number;
+  missingPermissions: Array<{
+    key: string;
+    module: string;
+    resource: string;
+    action: string;
+    description: string;
+  }>;
+  reactivatedPermissionKeys: string[];
+  missingSystemRoles: Array<{
+    code: string;
+    name: string;
+    isSystem: boolean;
+  }>;
+  superAdminMissingPermissionKeys: string[];
+  preservedCustomRoleCodes: string[];
+  isInSync: boolean;
+}
+
+export interface RbacSyncResult {
+  alreadyInSync: boolean;
+  addedPermissions: string[];
+  reactivatedPermissions: string[];
+  addedRoles: string[];
+  superAdminGrantedPermissions: string[];
+  preservedCustomRoleCodes: string[];
+  totalCatalogPermissions: number;
+  syncedAt: string;
 }
 
 export interface AdminUserSummary {
@@ -146,6 +224,10 @@ export interface DocumentSequenceItem {
   updatedAt: string;
 }
 
+export type AuditEventSource = 'AUDIT_LOG' | 'SECURITY_EVENT';
+export type AuditEventCategory = 'SYSTEM' | 'RBAC' | 'USER' | 'SECURITY' | 'BUSINESS';
+export type AuditEventOutcome = 'SUCCESS' | 'FAILURE' | 'DENIED';
+
 export interface AuditLogItem {
   id: string;
   actorUserId: string | null;
@@ -160,6 +242,18 @@ export interface AuditLogItem {
   ipAddress: string | null;
   userAgent: string | null;
   createdAt: string;
+}
+
+export interface AuditLedgerItem extends AuditLogItem {
+  eventSource?: AuditEventSource;
+  eventCategory?: AuditEventCategory;
+  outcome?: AuditEventOutcome;
+  organizationContext?: string;
+  isSensitiveRedacted?: boolean;
+}
+
+export interface SettingsHistoryItem extends AuditLogItem {
+  isSensitiveRedacted?: boolean;
 }
 
 export type NotificationCategory = 'ADMIN' | 'SECURITY' | 'SYSTEM';

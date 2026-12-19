@@ -21,6 +21,7 @@ import { documentRoutes } from './modules/documents/index.js';
 import { documentSequenceRoutes } from './modules/document-sequences/index.js';
 import { engineeringRoutes } from './modules/engineering/index.js';
 import { costingRoutes } from './modules/costing/index.js';
+import { dashboardRoutes } from './modules/dashboard/index.js';
 import { enquiryRoutes } from './modules/enquiries/index.js';
 import { healthRoutes } from './modules/health/index.js';
 import {
@@ -30,10 +31,15 @@ import {
 } from './modules/item-master/index.js';
 import { notificationRoutes } from './modules/notifications/index.js';
 import { organizationRoutes, settingsRoutes } from './modules/organization/index.js';
+import { peopleRoutes } from './modules/people/index.js';
+import { qualityRoutes } from './modules/quality/index.js';
 import { quotationRoutes } from './modules/quotations/index.js';
 import { rfqRoutes } from './modules/rfqs/index.js';
 import { salesOrderRoutes } from './modules/sales-orders/index.js';
+import { settingsHubRoutes } from './modules/settings/index.js';
 import { machineRoutes } from './modules/machines/index.js';
+import { reportsRoutes } from './modules/reports/index.js';
+import { routingRoutes } from './modules/routing/index.js';
 import { vendorRoutes } from './modules/vendors/index.js';
 
 export function createApp() {
@@ -73,6 +79,7 @@ export function createApp() {
   const apiV1Router = Router();
   apiV1Router.use('/health', healthRoutes);
   apiV1Router.use('/auth', authRoutes);
+  apiV1Router.use('/dashboard', dashboardRoutes);
   apiV1Router.use('/customers', customerRoutes);
   apiV1Router.use('/documents', documentRoutes);
   apiV1Router.use('/enquiries', enquiryRoutes);
@@ -82,6 +89,9 @@ export function createApp() {
   apiV1Router.use('/quotations', quotationRoutes);
   apiV1Router.use('/sales-orders', salesOrderRoutes);
   apiV1Router.use('/machines', machineRoutes);
+  apiV1Router.use('/quality', qualityRoutes);
+  apiV1Router.use('/people', peopleRoutes);
+  apiV1Router.use('/reports', reportsRoutes);
   apiV1Router.use('/notifications', notificationRoutes);
   apiV1Router.use('/admin/organization', organizationRoutes);
   apiV1Router.use('/admin/settings', settingsRoutes);
@@ -90,11 +100,13 @@ export function createApp() {
   apiV1Router.use('/admin/document-sequences', documentSequenceRoutes);
   apiV1Router.use('/admin/audit-logs', auditLogRoutes);
   apiV1Router.use('/admin', rbacAdminRoutes);
+  apiV1Router.use('/settings', settingsHubRoutes);
   apiV1Router.use('/vendors', vendorRoutes);
   apiV1Router.use('/item-master/raw-materials', rawMaterialRoutes);
   apiV1Router.use('/item-master/parts', partRoutes);
   apiV1Router.use('/item-master/import', itemMasterImportRoutes);
   apiV1Router.use('/boms', bomRoutes);
+  apiV1Router.use('/routings', routingRoutes);
 
   app.use(appConfig.apiPrefix, apiV1Router);
 

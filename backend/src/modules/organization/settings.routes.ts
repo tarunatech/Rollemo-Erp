@@ -4,7 +4,11 @@ import { requireCsrf } from '../../middleware/csrf.middleware.js';
 import { requireAnyPermission } from '../../middleware/rbac.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
 import { settingsController } from './settings.controller.js';
-import { listSettingsValidation, updateSettingsValidation } from './settings.validation.js';
+import {
+  listSettingsHistoryValidation,
+  listSettingsValidation,
+  updateSettingsValidation,
+} from './settings.validation.js';
 
 export function createSettingsRoutes(controller = settingsController): Router {
   const router = Router();
@@ -13,7 +17,7 @@ export function createSettingsRoutes(controller = settingsController): Router {
 
   router.get(
     '/',
-    requireAnyPermission(['admin.settings.view', 'settings.system.read']),
+    requireAnyPermission(['admin.settings.view', 'settings.system.read', 'settings.security.read']),
     validateRequest(listSettingsValidation),
     controller.list,
   );
@@ -21,9 +25,22 @@ export function createSettingsRoutes(controller = settingsController): Router {
   router.put(
     '/',
     requireCsrf,
-    requireAnyPermission(['admin.settings.manage', 'settings.system.update']),
+    requireAnyPermission(['admin.settings.manage', 'settings.system.update', 'settings.security.update']),
     validateRequest(updateSettingsValidation),
     controller.updateBatch,
+  );
+
+  router.get(
+    '/system-info',
+    requireAnyPermission(['admin.settings.view', 'settings.system.read', 'settings.security.read']),
+    controller.systemInfo,
+  );
+
+  router.get(
+    '/history',
+    requireAnyPermission(['admin.settings.view', 'settings.system.read', 'settings.audit.read']),
+    validateRequest(listSettingsHistoryValidation),
+    controller.history,
   );
 
   return router;

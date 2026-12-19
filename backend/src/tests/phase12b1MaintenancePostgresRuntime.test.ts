@@ -542,6 +542,21 @@ describe('Phase 12B.1.1 — Isolated PostgreSQL Maintenance Runtime & Concurrenc
     };
     assert.equal(regenExplicitJson.data.results[0]?.action, 'CREATED');
     assert.notEqual(regenExplicitJson.data.results[0]?.orderId, origOrderId);
+    // Also verify server-side dueDate query filtering in PostgreSQL
+    const dueDateFilterRes = await fetch(
+      `${ctx.baseUrl}/api/v1/machines/maintenance-orders?dueDate=2026-09-10`,
+      { headers: authHeaders(pmSession) },
+    );
+    assert.equal(dueDateFilterRes.status, 200);
+    const dueDateFilterJson = (await dueDateFilterRes.json()) as {
+      data: Array<{ id: string; nominalScheduledDate: string | null }>;
+      meta: { total: number };
+    };
+    assert.ok(dueDateFilterJson.data.length >= 1);
+    assert.ok(
+      dueDateFilterJson.data.every((o) => o.nominalScheduledDate === '2026-09-10'),
+    );
+
     assert.equal(regenExplicitJson.data.results[0]?.nominalScheduledDate, '2026-09-10');
   });
 
@@ -639,8 +654,8 @@ describe('Phase 12B.1.1 — Isolated PostgreSQL Maintenance Runtime & Concurrenc
     });
     assert.equal(deactBlockedRes.status, 409);
 
-    // Bypass guard rejects direct status changes to IDLE or RUNNING
-    for (const targetStatus of ['IDLE', 'RUNNING']) {
+    // Bypass guard rejects direct status changes to IDLE, RUNNING, or RETIRED while open holds exist
+    for (const targetStatus of ['IDLE', 'RUNNING', 'RETIRED']) {
       const bypassRes: Response = await fetch(`${ctx.baseUrl}/api/v1/machines/${machineId}/status`, {
         method: 'POST',
         headers: authHeaders(saSession, { withCsrf: true, json: true }),
@@ -648,6 +663,19 @@ describe('Phase 12B.1.1 — Isolated PostgreSQL Maintenance Runtime & Concurrenc
       });
       assert.equal(bypassRes.status, 409);
     }
+
+    // OPERATOR without machines.maintenance.assign cannot bypass assignment RBAC via POST /maintenance-orders
+    const opAssignBypassRes = await fetch(`${ctx.baseUrl}/api/v1/machines/maintenance-orders`, {
+      method: 'POST',
+      headers: authHeaders(opSession, { withCsrf: true, json: true }),
+      body: JSON.stringify({
+        machineId,
+        severity: 'MEDIUM',
+        title: 'Unauthorized assign on breakdown create',
+        assignedEmployeeId: activeEmpId,
+      }),
+    });
+    assert.equal(opAssignBypassRes.status, 403);
 
     // Employee assignment validation: reject inactive employee, accept active employee
     const badAssignRes = await fetch(

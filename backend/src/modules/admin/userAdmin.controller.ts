@@ -48,7 +48,7 @@ export function createUserAdminController(service = userAdminService) {
     }),
 
     update: asyncHandler(async (req: Request, res: Response) => {
-      const input = req.body as UpdateUserAdminInput;
+      const input = req.body as UpdateUserAdminInput & { reason?: string };
       const data = await service.updateUser(
         String(req.params.userId),
         input,
@@ -62,12 +62,13 @@ export function createUserAdminController(service = userAdminService) {
 
     assignRoles: asyncHandler(async (req: Request, res: Response) => {
       if (!req.user) throw ApiError.unauthorized();
-      const { roleIds } = req.body as { roleIds: string[] };
+      const { roleIds, reason } = req.body as { roleIds: string[]; reason?: string };
       const data = await service.assignRoles(
         String(req.params.userId),
         roleIds,
         req.user,
         getActorContext(req),
+        { reason },
       );
       res.status(200).json({
         success: true,
@@ -96,11 +97,12 @@ export function createUserAdminController(service = userAdminService) {
     }),
 
     resetPassword: asyncHandler(async (req: Request, res: Response) => {
-      const { newPassword } = req.body as { newPassword: string };
+      const { newPassword, reason } = req.body as { newPassword: string; reason?: string };
       const data = await service.resetPassword(
         String(req.params.userId),
         newPassword,
         getActorContext(req),
+        { reason },
       );
       res.status(200).json({
         success: true,

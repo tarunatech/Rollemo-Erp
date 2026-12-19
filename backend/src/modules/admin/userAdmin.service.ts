@@ -49,12 +49,31 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
 
   function assertCanAssignRoles(
     actor: AuthenticatedUser,
-    targetRoles: Array<{ code: string; isActive: boolean }>,
+    targetRoles: Array<{ id?: string; code: string; isActive: boolean }>,
+    rolePermissionsMap?: Map<string, string[]>,
   ): void {
-    const actorIsSuperAdmin = actor.roles.some((r) => r.code === 'SUPER_ADMIN');
+    const actorIsSuperAdmin =
+      actor.permissions.includes('*') ||
+      actor.roles.some((r) => r.code === 'SUPER_ADMIN');
+    if (actorIsSuperAdmin) return;
+
     const assignsSuperAdmin = targetRoles.some((r) => r.code === 'SUPER_ADMIN');
-    if (assignsSuperAdmin && !actorIsSuperAdmin) {
+    if (assignsSuperAdmin) {
       throw ApiError.forbidden('Only Super Admin can assign the SUPER_ADMIN role');
+    }
+
+    if (rolePermissionsMap) {
+      const heldPermissions = new Set(actor.permissions);
+      for (const role of targetRoles) {
+        const perms = (role.id ? rolePermissionsMap.get(role.id) : undefined) ?? [];
+        for (const permKey of perms) {
+          if (!heldPermissions.has(permKey)) {
+            throw ApiError.forbidden(
+              `Privilege escalation blocked: role "${role.code}" grants permission "${permKey}" which your account does not hold`,
+            );
+          }
+        }
+      }
     }
   }
 
@@ -99,7 +118,10 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
           if (foundRoles.length !== new Set(roleIds).size) {
             throw ApiError.badRequest('One or more specified roles do not exist');
           }
-          assertCanAssignRoles(actorUser, foundRoles);
+          const rolePermsMap = adminRepo.findRolePermissionsByRoleIds
+            ? await adminRepo.findRolePermissionsByRoleIds(roleIds, tx)
+            : undefined;
+          assertCanAssignRoles(actorUser, foundRoles, rolePermsMap);
         }
 
         const user = await adminRepo.createUser(
@@ -152,39 +174,39 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
 
     async updateUser(
       userId: string,
-      input: UpdateUserAdminInput,
+      input: UpdateUserAdminInput & { reason?: string },
       actor: ActorContext,
     ) {
       if (userId === actor.userId && input.status && input.status !== 'ACTIVE') {
         throw ApiError.badRequest('You cannot deactivate or lock your own account');
       }
 
-      const previous = await adminRepo.findByIdBasic(userId);
-      if (!previous) {
-        throw ApiError.notFound('User not found');
-      }
-
-      if (input.email && input.email.toLowerCase() !== previous.email.toLowerCase()) {
-        const conflict = await authUserRepo.findByNormalizedEmail(input.email);
-        if (conflict && conflict.id !== userId) {
-          throw ApiError.conflict('Another user already uses this email');
+      const previous = await runTx(async (tx) => {
+        const prev = await adminRepo.findByIdBasic(userId, tx);
+        if (!prev) {
+          throw ApiError.notFound('User not found');
         }
-      }
 
-      if (input.status && input.status !== 'ACTIVE') {
-        const otherSuperAdmins = await adminRepo.countActiveSuperAdminsExcluding(userId);
-        if (otherSuperAdmins === 0) {
-          const context = await authUserRepo.findAuthoritativeContextById(userId);
-          if (context?.roles.some((r) => r.code === 'SUPER_ADMIN')) {
-            throw ApiError.badRequest('Cannot deactivate the last active Super Admin');
+        if (input.email && input.email.toLowerCase() !== prev.email.toLowerCase()) {
+          const conflict = await authUserRepo.findByNormalizedEmail(input.email);
+          if (conflict && conflict.id !== userId) {
+            throw ApiError.conflict('Another user already uses this email');
           }
         }
-      }
 
-      await runTx(async (tx) => {
+        if (input.status && input.status !== 'ACTIVE') {
+          const otherSuperAdmins = await adminRepo.countActiveSuperAdminsExcluding(userId, tx);
+          if (otherSuperAdmins === 0) {
+            const context = await authUserRepo.findAuthoritativeContextById(userId);
+            if (context?.roles.some((r) => r.code === 'SUPER_ADMIN')) {
+              throw ApiError.badRequest('Cannot deactivate the last active Super Admin');
+            }
+          }
+        }
+
         await adminRepo.updateUser(userId, input, tx);
 
-        if (input.status && input.status !== previous.status) {
+        if (input.status && input.status !== prev.status) {
           await secEvents.record(
             {
               userId,
@@ -192,9 +214,10 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
               ipAddress: actor.ipAddress,
               userAgent: actor.userAgent,
               metadata: {
-                previousStatus: previous.status,
+                previousStatus: prev.status,
                 newStatus: input.status,
                 changedBy: actor.userId,
+                ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
               },
             },
             tx,
@@ -209,16 +232,19 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
             module: 'users',
             entityType: 'user',
             entityId: userId,
-            previousValues: { email: previous.email, status: previous.status },
+            previousValues: { email: prev.email, status: prev.status },
             updatedValues: {
-              email: input.email ?? previous.email,
-              status: input.status ?? previous.status,
+              email: input.email ?? prev.email,
+              status: input.status ?? prev.status,
             },
+            metadata: input.reason?.trim() ? { reason: input.reason.trim() } : {},
             ipAddress: actor.ipAddress,
             userAgent: actor.userAgent,
           },
           tx,
         );
+
+        return prev;
       });
 
       if (input.status && input.status !== 'ACTIVE') {
@@ -229,6 +255,7 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
         });
       }
 
+      void previous;
       return this.getUserDetails(userId);
     },
 
@@ -237,32 +264,47 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
       roleIds: readonly string[],
       actorUser: AuthenticatedUser,
       actor: ActorContext,
+      options: { reason?: string } = {},
     ) {
-      const targetUser = await adminRepo.findByIdBasic(userId);
-      if (!targetUser) {
-        throw ApiError.notFound('User not found');
+      const actorIsSuperAdmin =
+        actorUser.permissions.includes('*') ||
+        actorUser.roles.some((r) => r.code === 'SUPER_ADMIN');
+
+      if (userId === actor.userId && !actorIsSuperAdmin) {
+        throw ApiError.forbidden(
+          'Privilege escalation blocked: only Super Admin can modify their own role assignments',
+        );
       }
 
-      const previousContext = await authUserRepo.findAuthoritativeContextById(userId);
-      const foundRoles = await adminRepo.findRolesByIds(roleIds);
-      if (foundRoles.length !== new Set(roleIds).size) {
-        throw ApiError.badRequest('One or more specified roles do not exist');
-      }
-
-      assertCanAssignRoles(actorUser, foundRoles);
-
-      const hadSuperAdmin = previousContext?.roles.some((r) => r.code === 'SUPER_ADMIN') ?? false;
-      const keepsSuperAdmin = foundRoles.some((r) => r.code === 'SUPER_ADMIN' && r.isActive);
-      if (hadSuperAdmin && !keepsSuperAdmin) {
-        const otherSuperAdmins = await adminRepo.countActiveSuperAdminsExcluding(userId);
-        if (otherSuperAdmins === 0) {
-          throw ApiError.badRequest('Cannot remove SUPER_ADMIN from the last active Super Admin');
+      const foundRoles = await runTx(async (tx) => {
+        const targetUser = await adminRepo.findByIdBasic(userId, tx);
+        if (!targetUser) {
+          throw ApiError.notFound('User not found');
         }
-      }
 
-      await runTx(async (tx) => {
+        const previousContext = await authUserRepo.findAuthoritativeContextById(userId);
+        const resolvedRoles = await adminRepo.findRolesByIds(roleIds, tx);
+        if (resolvedRoles.length !== new Set(roleIds).size) {
+          throw ApiError.badRequest('One or more specified roles do not exist');
+        }
+
+        const rolePermsMap = adminRepo.findRolePermissionsByRoleIds
+          ? await adminRepo.findRolePermissionsByRoleIds(roleIds, tx)
+          : undefined;
+        assertCanAssignRoles(actorUser, resolvedRoles, rolePermsMap);
+
+        const hadSuperAdmin = previousContext?.roles.some((r) => r.code === 'SUPER_ADMIN') ?? false;
+        const keepsSuperAdmin = resolvedRoles.some((r) => r.code === 'SUPER_ADMIN' && r.isActive);
+        if (hadSuperAdmin && !keepsSuperAdmin) {
+          const otherSuperAdmins = await adminRepo.countActiveSuperAdminsExcluding(userId, tx);
+          if (otherSuperAdmins === 0) {
+            throw ApiError.badRequest('Cannot remove SUPER_ADMIN from the last active Super Admin');
+          }
+        }
+
         await adminRepo.replaceUserRoles(userId, roleIds, actor.userId, tx);
 
+        const reason = options.reason?.trim();
         await secEvents.record(
           {
             userId,
@@ -271,7 +313,8 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
             userAgent: actor.userAgent,
             metadata: {
               assignedBy: actor.userId,
-              roleCodes: foundRoles.map((r) => r.code),
+              roleCodes: resolvedRoles.map((r) => r.code),
+              ...(reason ? { reason } : {}),
             },
           },
           tx,
@@ -288,13 +331,16 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
               roles: previousContext?.roles.map((r) => r.code) ?? [],
             },
             updatedValues: {
-              roles: foundRoles.map((r) => r.code),
+              roles: resolvedRoles.map((r) => r.code),
             },
+            metadata: reason ? { reason } : {},
             ipAddress: actor.ipAddress,
             userAgent: actor.userAgent,
           },
           tx,
         );
+
+        return resolvedRoles;
       });
 
       await notify
@@ -349,6 +395,7 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
       userId: string,
       newPassword: string,
       actor: ActorContext,
+      options: { reason?: string } = {},
     ) {
       const user = await adminRepo.findByIdBasic(userId);
       if (!user) {
@@ -367,7 +414,10 @@ export function createUserAdminService(deps: UserAdminServiceDependencies = {}) 
             module: 'users',
             entityType: 'user',
             entityId: userId,
-            metadata: { targetEmail: user.email },
+            metadata: {
+              targetEmail: user.email,
+              ...(options.reason?.trim() ? { reason: options.reason.trim() } : {}),
+            },
             ipAddress: actor.ipAddress,
             userAgent: actor.userAgent,
           },

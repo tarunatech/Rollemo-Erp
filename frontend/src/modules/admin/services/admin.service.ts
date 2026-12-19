@@ -12,7 +12,10 @@ import type { SessionSummary, UserStatus } from '@/types/api.types';
 import type {
   AdminUserDetail,
   AdminUserSummary,
-  AuditLogItem,
+  AuditEventCategory,
+  AuditEventOutcome,
+  AuditEventSource,
+  AuditLedgerItem,
   DocumentResetCycle,
   DocumentSequenceItem,
   EmployeeProfile,
@@ -21,9 +24,14 @@ import type {
   NotificationItem,
   OrganizationProfile,
   PermissionItem,
+  RbacSyncPreview,
+  RbacSyncResult,
   RoleDetail,
   RoleSummary,
   SettingCategory,
+  SettingsHistoryItem,
+  SettingsOverview,
+  SettingsSystemInfo,
   SystemSettingItem,
   UpdateOrganizationPayload,
 } from '../types/admin.types';
@@ -41,7 +49,15 @@ export const adminService = {
     );
   },
 
-  // System Settings
+  // System Settings & Module 26 Control Center
+  getSettingsOverview(): Promise<SettingsOverview> {
+    return apiGet<SettingsOverview>(API_ENDPOINTS.SETTINGS.OVERVIEW);
+  },
+
+  getSettingsSystemInfo(): Promise<SettingsSystemInfo> {
+    return apiGet<SettingsSystemInfo>(API_ENDPOINTS.SETTINGS.SYSTEM_INFO);
+  },
+
   listSettings(category?: SettingCategory): Promise<SystemSettingItem[]> {
     return apiGet<SystemSettingItem[]>(API_ENDPOINTS.ADMIN.SETTINGS, {
       params: category ? { category } : undefined,
@@ -50,8 +66,22 @@ export const adminService = {
 
   updateSettings(
     settings: Array<{ key: string; value: unknown }>,
+    reason?: string,
   ): Promise<SystemSettingItem[]> {
-    return apiPut<SystemSettingItem[]>(API_ENDPOINTS.ADMIN.SETTINGS, { settings });
+    return apiPut<SystemSettingItem[]>(API_ENDPOINTS.ADMIN.SETTINGS, {
+      settings,
+      ...(reason ? { reason } : {}),
+    });
+  },
+
+  listSettingsHistory(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<PaginatedResult<SettingsHistoryItem>> {
+    return apiGetPaginated<SettingsHistoryItem>(API_ENDPOINTS.SETTINGS.CONFIG_HISTORY, { params });
   },
 
   // Users
@@ -80,13 +110,20 @@ export const adminService = {
 
   updateUser(
     userId: string,
-    payload: { email?: string; status?: UserStatus },
+    payload: { email?: string; status?: UserStatus; reason?: string },
   ): Promise<AdminUserDetail> {
     return apiPatch<AdminUserDetail>(API_ENDPOINTS.ADMIN.userDetail(userId), payload);
   },
 
-  assignUserRoles(userId: string, roleIds: string[]): Promise<AdminUserDetail> {
-    return apiPut<AdminUserDetail>(API_ENDPOINTS.ADMIN.userRoles(userId), { roleIds });
+  assignUserRoles(
+    userId: string,
+    roleIds: string[],
+    reason?: string,
+  ): Promise<AdminUserDetail> {
+    return apiPut<AdminUserDetail>(API_ENDPOINTS.ADMIN.userRoles(userId), {
+      roleIds,
+      ...(reason ? { reason } : {}),
+    });
   },
 
   listUserSessions(userId: string): Promise<SessionSummary[]> {
@@ -176,12 +213,30 @@ export const adminService = {
     return apiPatch<RoleDetail>(API_ENDPOINTS.ADMIN.roleDetail(roleId), payload);
   },
 
-  assignRolePermissions(roleId: string, permissionIds: string[]): Promise<RoleDetail> {
-    return apiPut<RoleDetail>(API_ENDPOINTS.ADMIN.rolePermissions(roleId), { permissionIds });
+  assignRolePermissions(
+    roleId: string,
+    permissionIds: string[],
+    reason?: string,
+  ): Promise<RoleDetail> {
+    return apiPut<RoleDetail>(API_ENDPOINTS.ADMIN.rolePermissions(roleId), {
+      permissionIds,
+      ...(reason ? { reason } : {}),
+    });
   },
 
   listPermissions(): Promise<PermissionItem[]> {
     return apiGet<PermissionItem[]>(API_ENDPOINTS.ADMIN.PERMISSIONS);
+  },
+
+  previewRbacSync(): Promise<RbacSyncPreview> {
+    return apiGet<RbacSyncPreview>(API_ENDPOINTS.SETTINGS.RBAC_SYNC_PREVIEW);
+  },
+
+  executeRbacSync(reason?: string): Promise<RbacSyncResult> {
+    return apiPost<RbacSyncResult>(
+      API_ENDPOINTS.SETTINGS.RBAC_SYNC_EXECUTE,
+      reason ? { reason } : {},
+    );
   },
 
   // Document Sequences
@@ -201,17 +256,24 @@ export const adminService = {
     return apiPut<DocumentSequenceItem>(API_ENDPOINTS.ADMIN.DOCUMENT_SEQUENCES, payload);
   },
 
-  // Audit Logs
+  // Audit Logs / Unified Audit Ledger
   listAuditLogs(params: {
     page?: number;
     limit?: number;
     module?: string;
     action?: string;
+    entityType?: string;
+    entityId?: string;
+    eventSource?: 'ALL' | AuditEventSource;
+    eventCategory?: 'ALL' | AuditEventCategory;
+    outcome?: 'ALL' | AuditEventOutcome;
+    sortBy?: 'createdAt' | 'module' | 'action';
+    sortDir?: 'asc' | 'desc';
     search?: string;
     fromDate?: string;
     toDate?: string;
-  }): Promise<PaginatedResult<AuditLogItem>> {
-    return apiGetPaginated<AuditLogItem>(API_ENDPOINTS.ADMIN.AUDIT_LOGS, { params });
+  }): Promise<PaginatedResult<AuditLedgerItem>> {
+    return apiGetPaginated<AuditLedgerItem>(API_ENDPOINTS.SETTINGS.AUDIT_LEDGER, { params });
   },
 
   // Notifications

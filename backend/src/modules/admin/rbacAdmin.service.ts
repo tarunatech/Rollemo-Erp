@@ -1,4 +1,5 @@
 import { withTransaction, type DatabaseTransaction } from '../../database/index.js';
+import type { AuthenticatedUser } from '../../types/api.types.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { auditLogService } from '../audit/auditLog.service.js';
 import { securityEventRepository } from '../auth/repositories/securityEvent.repository.js';
@@ -15,18 +16,60 @@ const CRITICAL_SUPER_ADMIN_PERMISSIONS = [
   'admin.users.view',
 ] as const;
 
+function isSuperAdminActor(actorUser: AuthenticatedUser): boolean {
+  return (
+    actorUser.permissions.includes('*') ||
+    actorUser.roles.some((r) => r.code === 'SUPER_ADMIN')
+  );
+}
+
+function assertActorCanManagePermissions(
+  actorUser: AuthenticatedUser | undefined,
+  requestedPermissionKeys: readonly string[],
+  targetRole?: { id: string; code: string; isSystem?: boolean },
+): void {
+  if (!actorUser) return;
+  if (isSuperAdminActor(actorUser)) return;
+
+  if (targetRole?.code === 'SUPER_ADMIN' || targetRole?.isSystem) {
+    throw ApiError.forbidden('Only Super Admin can modify system or SUPER_ADMIN role permissions');
+  }
+
+  if (targetRole && actorUser.roles.some((r) => r.id === targetRole.id)) {
+    throw ApiError.forbidden(
+      'Privilege escalation blocked: you cannot modify permissions on a role assigned to your own account',
+    );
+  }
+
+  const held = new Set(actorUser.permissions);
+  for (const key of requestedPermissionKeys) {
+    if (!held.has(key)) {
+      throw ApiError.forbidden(
+        `Privilege escalation blocked: you cannot grant permission "${key}" because your account does not hold it`,
+      );
+    }
+  }
+}
+
 export interface CreateRoleInput {
   code: string;
   name: string;
   description?: string | null;
   isActive?: boolean;
   permissionIds?: string[];
+  reason?: string;
 }
 
 export interface UpdateRoleInput {
   name?: string;
   description?: string | null;
   isActive?: boolean;
+  reason?: string;
+}
+
+export interface RoleMutationOptions {
+  actorUser?: AuthenticatedUser;
+  reason?: string;
 }
 
 export interface RbacAdminServiceDependencies {
@@ -61,7 +104,11 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
       return repo.listPermissions();
     },
 
-    async createRole(input: CreateRoleInput, actor: ActorContext) {
+    async createRole(
+      input: CreateRoleInput,
+      actor: ActorContext,
+      options: RoleMutationOptions = {},
+    ) {
       const createdId = await runTx(async (tx) => {
         const existing = await repo.findRoleByCode(input.code, tx);
         if (existing) {
@@ -69,11 +116,17 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
         }
 
         const permissionIds = input.permissionIds ?? [];
+        let foundPermKeys: string[] = [];
         if (permissionIds.length > 0) {
           const foundPerms = await repo.findPermissionsByIds(permissionIds, tx);
           if (foundPerms.length !== new Set(permissionIds).size) {
             throw ApiError.badRequest('One or more specified permissions do not exist');
           }
+          if (foundPerms.some((p) => !p.isActive)) {
+            throw ApiError.badRequest('Cannot assign inactive permissions to a role');
+          }
+          foundPermKeys = foundPerms.map((p) => p.key);
+          assertActorCanManagePermissions(options.actorUser, foundPermKeys);
         }
 
         const created = await repo.createRole(input, tx);
@@ -81,6 +134,7 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
           await repo.replaceRolePermissions(created.id, permissionIds, tx);
         }
 
+        const reason = options.reason?.trim() || input.reason?.trim();
         await audit.record(
           {
             actorUserId: actor.userId,
@@ -93,7 +147,9 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
               name: created.name,
               isActive: created.isActive,
               permissionCount: permissionIds.length,
+              permissions: foundPermKeys,
             },
+            metadata: reason ? { reason } : {},
             ipAddress: actor.ipAddress,
             userAgent: actor.userAgent,
           },
@@ -106,7 +162,12 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
       return this.getRoleById(createdId);
     },
 
-    async updateRole(roleId: string, input: UpdateRoleInput, actor: ActorContext) {
+    async updateRole(
+      roleId: string,
+      input: UpdateRoleInput,
+      actor: ActorContext,
+      options: RoleMutationOptions = {},
+    ) {
       await runTx(async (tx) => {
         const previous = await repo.findRoleById(roleId, tx);
         if (!previous) {
@@ -117,7 +178,24 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
           throw ApiError.badRequest('SUPER_ADMIN system role cannot be deactivated');
         }
 
+        if (previous.isSystem && input.isActive === false) {
+          throw ApiError.badRequest(`System role "${previous.code}" cannot be deactivated`);
+        }
+
+        if (options.actorUser && !isSuperAdminActor(options.actorUser)) {
+          if (previous.code === 'SUPER_ADMIN' || previous.isSystem) {
+            throw ApiError.forbidden('Only Super Admin can modify system roles');
+          }
+          if (
+            input.isActive === false &&
+            options.actorUser.roles.some((r) => r.id === previous.id)
+          ) {
+            throw ApiError.forbidden('You cannot deactivate a role assigned to your own account');
+          }
+        }
+
         const updated = await repo.updateRole(roleId, input, tx);
+        const reason = options.reason?.trim() || input.reason?.trim();
 
         await audit.record(
           {
@@ -136,6 +214,7 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
               description: updated?.description,
               isActive: updated?.isActive,
             },
+            metadata: reason ? { reason } : {},
             ipAddress: actor.ipAddress,
             userAgent: actor.userAgent,
           },
@@ -150,31 +229,48 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
       roleId: string,
       permissionIds: readonly string[],
       actor: ActorContext,
+      options: RoleMutationOptions = {},
     ) {
-      const role = await repo.findRoleById(roleId);
-      if (!role) {
-        throw ApiError.notFound('Role not found');
-      }
-
-      const foundPerms = await repo.findPermissionsByIds(permissionIds);
-      if (foundPerms.length !== new Set(permissionIds).size) {
-        throw ApiError.badRequest('One or more specified permissions do not exist');
-      }
-
-      if (role.code === 'SUPER_ADMIN') {
-        const assignedKeys = new Set(foundPerms.map((p) => p.key));
-        for (const criticalKey of CRITICAL_SUPER_ADMIN_PERMISSIONS) {
-          if (!assignedKeys.has(criticalKey)) {
-            throw ApiError.badRequest(
-              `Cannot remove critical system permission "${criticalKey}" from SUPER_ADMIN`,
-            );
-          }
-        }
-      }
+      let roleCode = '';
+      let roleName = '';
 
       await runTx(async (tx) => {
+        const role = await repo.findRoleById(roleId, tx);
+        if (!role) {
+          throw ApiError.notFound('Role not found');
+        }
+        roleCode = role.code;
+        roleName = role.name;
+
+        const foundPerms = await repo.findPermissionsByIds(permissionIds, tx);
+        if (foundPerms.length !== new Set(permissionIds).size) {
+          throw ApiError.badRequest('One or more specified permissions do not exist');
+        }
+        if (foundPerms.some((p) => !p.isActive)) {
+          throw ApiError.badRequest('Cannot assign inactive permissions to a role');
+        }
+
+        const assignedKeys = foundPerms.map((p) => p.key);
+        if (role.code === 'SUPER_ADMIN') {
+          const assignedSet = new Set(assignedKeys);
+          for (const criticalKey of CRITICAL_SUPER_ADMIN_PERMISSIONS) {
+            if (!assignedSet.has(criticalKey)) {
+              throw ApiError.badRequest(
+                `Cannot remove critical system permission "${criticalKey}" from SUPER_ADMIN`,
+              );
+            }
+          }
+        }
+
+        assertActorCanManagePermissions(options.actorUser, assignedKeys, {
+          id: role.id,
+          code: role.code,
+          isSystem: role.isSystem,
+        });
+
         await repo.replaceRolePermissions(roleId, permissionIds, tx);
 
+        const reason = options.reason?.trim();
         await secEvents.record(
           {
             userId: actor.userId,
@@ -184,7 +280,8 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
             metadata: {
               roleId,
               roleCode: role.code,
-              permissionKeys: foundPerms.map((p) => p.key),
+              permissionKeys: assignedKeys,
+              ...(reason ? { reason } : {}),
             },
           },
           tx,
@@ -198,7 +295,8 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
             entityType: 'role',
             entityId: roleId,
             previousValues: { permissions: role.permissions.map((p) => p.key) },
-            updatedValues: { permissions: foundPerms.map((p) => p.key) },
+            updatedValues: { permissions: assignedKeys },
+            metadata: reason ? { reason } : {},
             ipAddress: actor.ipAddress,
             userAgent: actor.userAgent,
           },
@@ -210,7 +308,7 @@ export function createRbacAdminService(deps: RbacAdminServiceDependencies = {}) 
         .notifyAdmins({
           category: 'SECURITY',
           title: 'Role Permissions Modified',
-          message: `Permissions for role ${role.name} (${role.code}) were updated.`,
+          message: `Permissions for role ${roleName} (${roleCode}) were updated.`,
           entityType: 'role',
           entityId: roleId,
           excludeUserId: actor.userId,

@@ -15,11 +15,8 @@ import { ROUTES } from '@/app/router/routes';
 import { PageHeader } from '@/components/common';
 import { ErrorState, LoadingState } from '@/components/feedback';
 import { Button, Card } from '@/components/ui';
-import { adminService } from '@/modules/admin/services/admin.service';
-import { hasAnyPermission, hasPermission } from '@/modules/auth/utils/permissions';
+import { hasPermission } from '@/modules/auth/utils/permissions';
 import { useAuthStore } from '@/store/auth.store';
-import { useQuery } from '@tanstack/react-query';
-import { QUERY_KEYS } from '@/constants/queryKeys';
 import { MachineStatusBadge } from '../components/MachineBadges';
 import {
   MaintenanceHoldBadge,
@@ -71,10 +68,7 @@ export function MaintenanceOrderWorkspacePage() {
   const canVerify = hasPermission(user, 'machines.maintenance.verify');
   const canRelease = hasPermission(user, 'machines.maintenance.release');
   const canCancel = hasPermission(user, 'machines.maintenance.cancel');
-  const canViewEmployees = hasAnyPermission(user, [
-    'admin.employees.view',
-    'employees.profiles.read',
-  ]);
+  const canReadOperationalEmployees = hasPermission(user, 'people.operational_directory.read');
 
   const [activeTab, setActiveTab] = useState<OrderTab>('details');
   const [assignOpen, setAssignOpen] = useState(false);
@@ -87,11 +81,6 @@ export function MaintenanceOrderWorkspacePage() {
   const [modalError, setModalError] = useState<string | null>(null);
 
   const detailQuery = useMaintenanceOrderDetailQuery(orderId);
-  const employeesQuery = useQuery({
-    queryKey: QUERY_KEYS.admin.employees.list({ employmentStatus: 'ACTIVE', limit: 100 }),
-    queryFn: () => adminService.listEmployees({ page: 1, limit: 100, employmentStatus: 'ACTIVE' }),
-    enabled: canAssign && canViewEmployees,
-  });
 
   const {
     assignOrder,
@@ -487,7 +476,8 @@ export function MaintenanceOrderWorkspacePage() {
           setModalError(null);
           setAssignOpen(false);
         }}
-        employees={employeesQuery.data?.data ?? []}
+        canReadOperationalEmployees={canReadOperationalEmployees}
+        currentEmployee={order.assignedEmployee}
         currentEmployeeId={order.assignedEmployeeId}
         isPending={assignOrder.isPending}
         errorMessage={modalError}

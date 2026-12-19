@@ -19,6 +19,7 @@ export const createRoleValidation = {
     description: z.string().trim().max(500).optional().nullable(),
     isActive: z.boolean().default(true),
     permissionIds: z.array(z.string().uuid()).optional(),
+    reason: z.string().trim().min(3).max(500).optional(),
   }),
 };
 
@@ -29,6 +30,7 @@ export const updateRoleValidation = {
       name: z.string().trim().min(2).max(120).optional(),
       description: z.string().trim().max(500).optional().nullable(),
       isActive: z.boolean().optional(),
+      reason: z.string().trim().min(3).max(500).optional(),
     })
     .refine(
       (data) =>
@@ -41,5 +43,14 @@ export const assignRolePermissionsValidation = {
   params: roleIdParamValidation.params,
   body: z.object({
     permissionIds: z.array(z.string().uuid()),
+    reason: z.string().trim().min(3).max(500).optional(),
   }),
+};
+
+export const syncRbacCatalogValidation = {
+  body: z
+    .object({
+      reason: z.string().trim().min(3).max(500).optional(),
+    })
+    .optional(),
 };

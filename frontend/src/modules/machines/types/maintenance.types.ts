@@ -310,6 +310,7 @@ export interface ListMaintenanceOrdersQuery {
   status?: MaintenanceOrderStatus;
   blockingHoldActive?: boolean;
   assignedEmployeeId?: string;
+  dueDate?: string;
   search?: string;
 }
 
