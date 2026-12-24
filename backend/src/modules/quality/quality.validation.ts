@@ -162,7 +162,7 @@ export const createWorkOrderValidation = {
           machineId: uuidSchema.nullable().optional(),
           qualityGateId: uuidSchema.nullable().optional(),
           checkpointType: checkpointTypeEnumSchema.default('IN_PROCESS_PHASE'),
-          isQcRequired: z.boolean().default(true),
+          isQcRequired: z.literal(true).default(true),
           isFinalPhase: z.boolean().default(false),
           authoritativeRoutingOperationId: uuidSchema.nullable().optional(),
           authoritativeWoOperationId: uuidSchema.nullable().optional(),

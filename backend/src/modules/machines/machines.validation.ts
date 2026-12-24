@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { MACHINE_OPERATIONAL_STATUSES } from './machines.types.js';
+import {
+  MACHINE_DOWNTIME_CATEGORIES,
+  MACHINE_DOWNTIME_STATUSES,
+  MACHINE_OPERATIONAL_STATUSES,
+} from './machines.types.js';
 
 const uuidSchema = z.string().uuid('Invalid UUID identifier');
 
@@ -229,8 +233,92 @@ export const deactivateMachineValidation = {
   body: deactivateMachineBodySchema,
 };
 
+export const reactivateMachineBodySchema = deactivateMachineBodySchema;
+export const retireMachineBodySchema = deactivateMachineBodySchema;
+
+export const createDowntimeBodySchema = z
+  .object({
+    category: z.enum(MACHINE_DOWNTIME_CATEGORIES),
+    workOrderId: uuidSchema.nullable().optional(),
+    operationId: uuidSchema.nullable().optional(),
+    startedAt: z.string().datetime({ offset: true }).optional(),
+    endedAt: z.string().datetime({ offset: true }).nullable().optional(),
+    reasonDetail: z
+      .string()
+      .trim()
+      .min(3, 'Reason detail must be at least 3 characters')
+      .max(1000, 'Reason detail must not exceed 1000 characters'),
+    resolutionNotes: optionalNullableTrimmedString(1000),
+  })
+  .strict();
+
+export const resolveDowntimeBodySchema = z
+  .object({
+    endedAt: z.string().datetime({ offset: true }).optional(),
+    resolutionNotes: z
+      .string()
+      .trim()
+      .min(3, 'Resolution notes must be at least 3 characters')
+      .max(1000, 'Resolution notes must not exceed 1000 characters'),
+  })
+  .strict();
+
+export const listDowntimeQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    category: z.enum(MACHINE_DOWNTIME_CATEGORIES).optional(),
+    status: z.enum(MACHINE_DOWNTIME_STATUSES).optional(),
+    dateFrom: isoDateSchema.optional(),
+    dateTo: isoDateSchema.optional(),
+  })
+  .strict();
+
+export const machineOutcomesQuerySchema = z
+  .object({
+    dateFrom: isoDateSchema.optional(),
+    dateTo: isoDateSchema.optional(),
+  })
+  .strict();
+
+export const reactivateMachineValidation = {
+  params: z.object({ machineId: uuidSchema }),
+  body: reactivateMachineBodySchema,
+};
+
+export const retireMachineValidation = {
+  params: z.object({ machineId: uuidSchema }),
+  body: retireMachineBodySchema,
+};
+
+export const listDowntimeValidation = {
+  params: z.object({ machineId: uuidSchema }),
+  query: listDowntimeQuerySchema,
+};
+
+export const createDowntimeValidation = {
+  params: z.object({ machineId: uuidSchema }),
+  body: createDowntimeBodySchema,
+};
+
+export const resolveDowntimeValidation = {
+  params: z.object({ machineId: uuidSchema, downtimeId: uuidSchema }),
+  body: resolveDowntimeBodySchema,
+};
+
+export const machineOutcomesValidation = {
+  params: z.object({ machineId: uuidSchema }),
+  query: machineOutcomesQuerySchema,
+};
+
 export type CreateMachineInput = z.infer<typeof createMachineBodySchema>;
 export type UpdateMachineInput = z.infer<typeof updateMachineBodySchema>;
 export type ChangeMachineStatusInput = z.infer<typeof changeMachineStatusBodySchema>;
 export type DeactivateMachineInput = z.infer<typeof deactivateMachineBodySchema>;
+export type ReactivateMachineInput = z.infer<typeof reactivateMachineBodySchema>;
+export type RetireMachineInput = z.infer<typeof retireMachineBodySchema>;
+export type CreateDowntimeInput = z.infer<typeof createDowntimeBodySchema>;
+export type ResolveDowntimeInput = z.infer<typeof resolveDowntimeBodySchema>;
+export type ListDowntimeQuery = z.infer<typeof listDowntimeQuerySchema>;
+export type MachineOutcomesQuery = z.infer<typeof machineOutcomesQuerySchema>;
 export type ListMachinesQuery = z.infer<typeof listMachinesQuerySchema>;

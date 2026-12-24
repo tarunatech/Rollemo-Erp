@@ -260,6 +260,7 @@ export function assertEquipmentUsableForInspection(params: {
   status: QcEquipmentStatus;
   nextDueDate: string | null;
   orgTodayIso: string;
+  requireValidDueDate?: boolean;
 }): void {
   if (!params.isActive || params.status === 'INACTIVE') {
     throw ApiError.conflict(`Measuring equipment ${params.equipmentCode} is INACTIVE and cannot be used`);
@@ -272,6 +273,11 @@ export function assertEquipmentUsableForInspection(params: {
   if (params.status === 'OVERDUE' || (params.nextDueDate && params.nextDueDate < params.orgTodayIso)) {
     throw ApiError.conflict(
       `Measuring equipment ${params.equipmentCode} calibration is OVERDUE (due ${params.nextDueDate ?? 'unknown'}) and blocked from inspection`,
+    );
+  }
+  if (params.requireValidDueDate && !params.nextDueDate) {
+    throw ApiError.conflict(
+      `Measuring equipment ${params.equipmentCode} has no calibration next due date and cannot satisfy a calibration-mandatory gate`,
     );
   }
 }

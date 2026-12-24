@@ -217,21 +217,24 @@ export function PartsListPage() {
       {
         key: 'rawMaterial',
         header: 'Raw Material',
-        render: (row) => (
-          <Link
-            to={ROUTES.itemMasterRawMaterialDetail(row.rawMaterial.id)}
-            className="text-sm font-medium text-[#004B57] hover:underline"
-          >
-            {row.rawMaterial.materialGrade}
-          </Link>
-        ),
+        render: (row) =>
+          row.rawMaterial ? (
+            <Link
+              to={ROUTES.itemMasterRawMaterialDetail(row.rawMaterial.id)}
+              className="text-sm font-medium text-[#004B57] hover:underline"
+            >
+              {row.rawMaterial.materialGrade}
+            </Link>
+          ) : (
+            <span className="text-xs text-[#5C5F66]">—</span>
+          ),
       },
       {
         key: 'rawMaterialSize',
         header: 'RM Size',
         render: (row) => (
           <span className="font-mono text-xs text-[#1E1F22]">
-            {row.rawMaterialSize.sizeLabel}
+            {row.rawMaterialSize?.sizeLabel ?? '—'}
           </span>
         ),
       },
@@ -239,7 +242,7 @@ export function PartsListPage() {
         key: 'weightPerPieceKg',
         header: 'Weight (kg)',
         render: (row) => (
-          <span className="font-mono text-xs text-[#1E1F22]">{row.weightPerPieceKg}</span>
+          <span className="font-mono text-xs text-[#1E1F22]">{row.weightPerPieceKg ?? '—'}</span>
         ),
       },
       {

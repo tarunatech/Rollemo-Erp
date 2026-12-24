@@ -1169,9 +1169,89 @@ describe('Module 18 Quality Management & Phase-by-Phase Production Gates Runtime
     assert.equal(gate3Res.status, 201);
     const gate = gate3Res.json.data;
 
-    // 1. Create 100-unit 3-phase Work Order + Module 8/11 authoritative references
-    const authWoId = '11111111-1111-4111-8111-111111111111';
-    const authRoutingId = '22222222-2222-4222-8222-222222222222';
+    // 1. Create 100-unit 3-phase Work Order + genuine Module 8/11 authoritative references
+    const [m18Rm] = await db
+      .insert(schema.rawMaterials)
+      .values({ materialGrade: 'SS304', materialNumber: 'RM-M18-T2', isActive: true })
+      .returning();
+    const [m18RmSize] = await db
+      .insert(schema.rawMaterialSizes)
+      .values({
+        rawMaterialId: m18Rm.id,
+        sizeLabel: 'DIA 50MM',
+        normalizedSize: 'DIA50MM',
+        isActive: true,
+      })
+      .returning();
+    const [m18Part] = await db
+      .insert(schema.parts)
+      .values({
+        partNumber: 'ROL-FLANGE-M18-T2',
+        partDescription: 'Precision Flange M18 T2',
+        itemType: 'MANUFACTURED',
+        uom: 'NOS',
+        rawMaterialId: m18Rm.id,
+        rawMaterialSizeId: m18RmSize.id,
+        weightPerPieceKg: '1.0000',
+        isActive: true,
+      })
+      .returning();
+    const [m18Rtg] = await db
+      .insert(schema.routingHeaders)
+      .values({
+        organizationId: orgA.id,
+        routingCode: 'RTG-M18-T2',
+        routingName: 'M18 Bridge Routing',
+        partId: m18Part.id,
+        isActive: true,
+      })
+      .returning();
+    const [m18Rev] = await db
+      .insert(schema.routingRevisions)
+      .values({
+        organizationId: orgA.id,
+        routingId: m18Rtg.id,
+        revisionNumber: 1,
+        status: 'DRAFT',
+      })
+      .returning();
+    const [m18ProdWo] = await db
+      .insert(schema.productionWorkOrders)
+      .values({
+        organizationId: orgA.id,
+        workOrderNumber: 'WO-M18-AUTH-T2',
+        sourceType: 'STOCK_REPLENISHMENT',
+        partId: m18Part.id,
+        routingId: m18Rtg.id,
+        routingRevisionId: m18Rev.id,
+        routingCodeSnapshot: m18Rtg.routingCode,
+        routingRevisionNumberSnapshot: 1,
+        partNumberSnapshot: 'ROL-FLANGE-100',
+        partNameSnapshot: 'Precision Flange',
+        uom: 'NOS',
+        plannedQty: '100.000',
+        releasedQty: '100.000',
+        status: 'RELEASED',
+      })
+      .returning();
+    const [m18WoOp1] = await db
+      .insert(schema.workOrderOperations)
+      .values({
+        organizationId: orgA.id,
+        workOrderId: m18ProdWo.id,
+        operationSequence: 10,
+        phaseNumber: 10,
+        operationCode: 'P10',
+        operationName: 'Turning',
+        isQcRequired: true,
+        isFinalOperation: false,
+        status: 'READY',
+        eligibleInputQty: '100.000',
+      })
+      .returning();
+
+    const authWoId = m18ProdWo.id;
+    const authRoutingId = m18Rtg.id;
     const woRes = await apiJson(baseUrl, prodMgrSession, 'POST', '/api/v1/quality/work-orders', {
       partNumberSnapshot: 'ROL-FLANGE-100',
       partDescriptionSnapshot: 'Precision Flange',
@@ -1188,7 +1268,7 @@ describe('Module 18 Quality Management & Phase-by-Phase Production Gates Runtime
           qualityGateId: gate.id,
           checkpointType: 'IN_PROCESS_PHASE',
           authoritativeRoutingOperationId: '33333333-3333-4333-8333-333333333310',
-          authoritativeWoOperationId: '44444444-4444-4444-8444-444444444410',
+          authoritativeWoOperationId: m18WoOp1.id,
           isFinalPhase: false,
           stages: [{ stageOrder: 1, stageCode: 'S1', stageName: 'CNC Turn', isFinalStage: true }],
         },
@@ -1611,10 +1691,10 @@ describe('Module 18 Quality Management & Phase-by-Phase Production Gates Runtime
       db.execute(sql`DELETE FROM qc_finished_goods_eligibility WHERE work_order_id = ${wo.id}`),
       pgMsgMatch(/cannot delete record|immutable/),
     );
-    // DB phase balance check constraint rejects over-release
+    // DB phase balance check / approved accepted qty trigger rejects over-release
     await assert.rejects(
       db.execute(sql`UPDATE qc_production_phases SET qc_released_qty = 999 WHERE id = ${p10.id}`),
-      pgMsgMatch(/qc_phases_qc_balance_chk/),
+      pgMsgMatch(/qc_phases_qc_balance_chk|exceeds approved QC accepted quantity/),
     );
   });
 
@@ -1918,5 +1998,633 @@ describe('Module 18 Quality Management & Phase-by-Phase Production Gates Runtime
     assert.equal(afterRelNext.phases[0].qcReleasedQty, '6.000');
     assert.equal(afterRelNext.phases[1].eligibleInputQty, '6.000');
     assert.equal(afterRelNext.phases[1].status, 'RELEASED_TO_PRODUCTION');
+  });
+
+  it('enforces D-01 operator scrap closure, D-02 mandatory calibrated equipment, D-04 integration bridge, D-05 direct SQL locks, D-08B rework assignment & D-09 KPIs', async () => {
+    assert.ok(ctx);
+    const { db, pool, baseUrl } = ctx;
+    const { qualityInspectionService } = await import('../modules/quality/qualityInspection.service.js');
+    const { qualityProductionBridgeService } = await import('../modules/quality/qualityProductionBridge.service.js');
+
+    const [orgA] = await db
+      .select()
+      .from(schema.organizations)
+      .where(eq(schema.organizations.code, 'ROL-A'))
+      .limit(1);
+    const [orgB] = await db
+      .select()
+      .from(schema.organizations)
+      .where(eq(schema.organizations.code, 'ROL-B'))
+      .limit(1);
+    assert.ok(orgA && orgB);
+
+    const [machine] = await db
+      .select()
+      .from(schema.machines)
+      .where(eq(schema.machines.machineCode, 'CNC-T-01'))
+      .limit(1);
+    assert.ok(machine);
+
+    const inspectorSession = await loginSession(baseUrl, 'qc.inspector@rollamo.test', TEST_PASSWORD);
+    const approverSession = await loginSession(baseUrl, 'qc.approver@rollamo.test', TEST_PASSWORD);
+    const prodMgrSession = await loginSession(baseUrl, 'prod.mgr@rollamo.test', TEST_PASSWORD);
+    const operatorSession = await loginSession(baseUrl, 'shop.op@rollamo.test', TEST_PASSWORD);
+
+    const [inspectorUser] = await db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, 'qc.inspector@rollamo.test'))
+      .limit(1);
+    const [approverUser] = await db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, 'qc.approver@rollamo.test'))
+      .limit(1);
+    assert.ok(inspectorUser && approverUser);
+
+    const [plan] = await db
+      .select()
+      .from(schema.qualityInspectionPlans)
+      .where(eq(schema.qualityInspectionPlans.planCode, 'BORE-25MM'))
+      .limit(1);
+    assert.ok(plan);
+
+    // Gates: one requiring calibration (true), one optional calibration (false)
+    const mandatoryGateRes = await apiJson(baseUrl, inspectorSession, 'POST', '/api/v1/quality/gates', {
+      gateCode: 'GATE-CALIB-REQ',
+      gateName: 'Mandatory Calibration Gate',
+      checkpointType: 'IN_PROCESS_PHASE',
+      inspectionPlanId: plan.id,
+      blocksNextPhase: true,
+      requiresCalibrationCheck: true,
+      requiresCocOnPass: false,
+    });
+    assert.equal(mandatoryGateRes.status, 201);
+    const mandatoryGate = mandatoryGateRes.json.data;
+
+    const optionalGateRes = await apiJson(baseUrl, inspectorSession, 'POST', '/api/v1/quality/gates', {
+      gateCode: 'GATE-CALIB-OPT',
+      gateName: 'Optional Calibration Gate',
+      checkpointType: 'IN_PROCESS_PHASE',
+      inspectionPlanId: plan.id,
+      blocksNextPhase: true,
+      requiresCalibrationCheck: false,
+      requiresCocOnPass: false,
+    });
+    assert.equal(optionalGateRes.status, 201);
+    const optionalGate = optionalGateRes.json.data;
+
+    // Fresh calibrated equipment, no-due-date equipment, and expired equipment
+    const validEqRes = await apiJson(baseUrl, inspectorSession, 'POST', '/api/v1/quality/equipment', {
+      equipmentCode: 'CMM-VALID-D02',
+      equipmentName: 'Valid Calibrated CMM',
+      category: 'BRIDGE_CMM',
+      lastCalibrationDate: '2026-01-01',
+      nextDueDate: '2029-12-31',
+    });
+    assert.equal(validEqRes.status, 201);
+    const validEq = validEqRes.json.data;
+
+    const noDateEqRes = await apiJson(baseUrl, inspectorSession, 'POST', '/api/v1/quality/equipment', {
+      equipmentCode: 'MIC-NODATE-D02',
+      equipmentName: 'Uncalibrated No Due Date',
+      category: 'MICROMETER',
+    });
+    assert.equal(noDateEqRes.status, 201);
+    const noDateEq = noDateEqRes.json.data;
+
+    const [expiredEq] = await db
+      .select()
+      .from(schema.qualityMeasuringEquipment)
+      .where(eq(schema.qualityMeasuringEquipment.equipmentCode, 'MIC-OLD-01'))
+      .limit(1);
+    assert.ok(expiredEq);
+
+    // ── D-01 Scenario 1 & D-02: Planned 20 -> Op Good 18, Op Scrap 2 -> Final QC passes 18 -> WO COMPLETED!
+    const d01Wo1Res = await apiJson(baseUrl, prodMgrSession, 'POST', '/api/v1/quality/work-orders', {
+      partNumberSnapshot: 'ROL-D01-S1',
+      partDescriptionSnapshot: 'Operator Scrap Closure Test',
+      plannedQty: 20,
+      phases: [
+        {
+          phaseNumber: 10,
+          phaseCode: 'P10-D01',
+          phaseName: 'Final Turn & Inspect',
+          machineId: machine.id,
+          qualityGateId: mandatoryGate.id,
+          checkpointType: 'FINAL_CMM',
+          isFinalPhase: true,
+          stages: [{ stageOrder: 1, stageCode: 'STG-1', stageName: 'Turn', isFinalStage: true }],
+        },
+      ],
+    });
+    assert.equal(d01Wo1Res.status, 201);
+    const d01Wo1 = d01Wo1Res.json.data.workOrder;
+    const d01P1 = d01Wo1Res.json.data.phases[0];
+
+    await apiJson(
+      baseUrl,
+      operatorSession,
+      'POST',
+      `/api/v1/quality/work-orders/${d01Wo1.id}/phases/${d01P1.id}/stages/${d01P1.stages[0].id}/start`,
+      {},
+    );
+    const d01Comp1 = await apiJson(
+      baseUrl,
+      operatorSession,
+      'POST',
+      `/api/v1/quality/work-orders/${d01Wo1.id}/phases/${d01P1.id}/stages/${d01P1.stages[0].id}/complete`,
+      { outputGoodQty: 18, operatorScrapQty: 2, notes: '2 scrapped during facing' },
+    );
+    assert.equal(d01Comp1.status, 200);
+
+    // Verify repeated stage completion is blocked (409) & scrap not double-counted
+    const repeatComp = await apiJson(
+      baseUrl,
+      operatorSession,
+      'POST',
+      `/api/v1/quality/work-orders/${d01Wo1.id}/phases/${d01P1.id}/stages/${d01P1.stages[0].id}/complete`,
+      { outputGoodQty: 18, operatorScrapQty: 2 },
+    );
+    assert.equal(repeatComp.status, 409);
+
+    const wo1Mid = (await apiJson(baseUrl, prodMgrSession, 'GET', `/api/v1/quality/work-orders/${d01Wo1.id}`)).json.data;
+    assert.equal(wo1Mid.workOrder.scrapQty, '2.000');
+    assert.equal(wo1Mid.phases[0].operatorRejectedQty, '2.000');
+    // Operator scrap must NOT create QC rejection ledger rows
+    const opScrapRejRows = await db
+      .select()
+      .from(schema.qualityRejections)
+      .where(eq(schema.qualityRejections.workOrderId, d01Wo1.id));
+    assert.equal(opScrapRejRows.length, 0);
+
+    const d01Insp1 = d01Comp1.json.data.inspection;
+
+    // D-02 checks on mandatoryGate inspection:
+    // Null equipmentId rejected (HTTP 400)
+    assert.equal(
+      (
+        await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${d01Insp1.id}/measurements`, {
+          samples: [
+            { characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: null },
+          ],
+        })
+      ).status,
+      400,
+    );
+    // Service-layer bypass attempt rejected
+    await assert.rejects(
+      qualityInspectionService.recordMeasurements(
+        { userId: inspectorUser.id, organizationId: orgA.id },
+        d01Insp1.id,
+        {
+          samples: [{ characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: null }],
+        },
+      ),
+      /Measuring equipment/,
+    );
+    // No-due-date equipment rejected (409)
+    assert.equal(
+      (
+        await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${d01Insp1.id}/measurements`, {
+          samples: [
+            { characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: noDateEq.id },
+          ],
+        })
+      ).status,
+      409,
+    );
+    // Expired calibration rejected (409)
+    assert.equal(
+      (
+        await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${d01Insp1.id}/measurements`, {
+          samples: [
+            { characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: expiredEq.id },
+          ],
+        })
+      ).status,
+      409,
+    );
+
+    // Valid calibrated equipment succeeds (200)
+    assert.equal(
+      (
+        await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${d01Insp1.id}/measurements`, {
+          samples: [
+            { characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: validEq.id },
+            { characteristicSequence: 1, sampleIndex: 2, measuredNumericValue: 25.0, equipmentId: validEq.id },
+          ],
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${d01Insp1.id}/submit`, {})).status,
+      200,
+    );
+
+    // D-05 Direct SQL SUBMITTED snapshot & quantity protection
+    const pgClient = await pool.connect();
+    try {
+      await assert.rejects(
+        pgClient.query(
+          `UPDATE quality_inspections SET characteristics_snapshot_json = '[]'::jsonb WHERE id = $1`,
+          [d01Insp1.id],
+        ),
+        (err: unknown) => (err as { code?: string }).code === '23514',
+      );
+      await assert.rejects(
+        pgClient.query(`UPDATE quality_inspections SET status = 'IN_PROGRESS' WHERE id = $1`, [d01Insp1.id]),
+        (err: unknown) => (err as { code?: string }).code === '23514',
+      );
+    } finally {
+      pgClient.release();
+    }
+
+    // Approve remaining 18 -> Work Order reaches COMPLETED with releasedGoodQty = 18.000 & scrapQty = 2.000!
+    assert.equal(
+      (
+        await apiJson(baseUrl, approverSession, 'POST', `/api/v1/quality/inspections/${d01Insp1.id}/disposition`, {
+          decision: 'PASS',
+          acceptedQty: 18,
+          reworkQty: 0,
+          rejectedQty: 0,
+        })
+      ).status,
+      200,
+    );
+    const wo1Done = (await apiJson(baseUrl, prodMgrSession, 'GET', `/api/v1/quality/work-orders/${d01Wo1.id}`)).json.data;
+    assert.equal(wo1Done.workOrder.status, 'COMPLETED');
+    assert.equal(wo1Done.workOrder.releasedGoodQty, '18.000');
+    assert.equal(wo1Done.workOrder.scrapQty, '2.000');
+
+    // ── D-01 Scenario 2: Planned 20 -> Op Good 0, Op Scrap 20 -> Phase QC_FAILED, WO COMPLETED!
+    const d01Wo2Res = await apiJson(baseUrl, prodMgrSession, 'POST', '/api/v1/quality/work-orders', {
+      partNumberSnapshot: 'ROL-D01-S2',
+      partDescriptionSnapshot: 'Zero Good Output Full Operator Scrap',
+      plannedQty: 20,
+      phases: [
+        {
+          phaseNumber: 10,
+          phaseCode: 'P10-ZERO',
+          phaseName: 'Blanking',
+          machineId: machine.id,
+          qualityGateId: mandatoryGate.id,
+          checkpointType: 'FINAL_CMM',
+          isFinalPhase: true,
+          stages: [{ stageOrder: 1, stageCode: 'STG-1', stageName: 'Blank', isFinalStage: true }],
+        },
+      ],
+    });
+    const d01Wo2 = d01Wo2Res.json.data.workOrder;
+    const d01P2 = d01Wo2Res.json.data.phases[0];
+    await apiJson(
+      baseUrl,
+      operatorSession,
+      'POST',
+      `/api/v1/quality/work-orders/${d01Wo2.id}/phases/${d01P2.id}/stages/${d01P2.stages[0].id}/start`,
+      {},
+    );
+    const zeroGoodComp = await apiJson(
+      baseUrl,
+      operatorSession,
+      'POST',
+      `/api/v1/quality/work-orders/${d01Wo2.id}/phases/${d01P2.id}/stages/${d01P2.stages[0].id}/complete`,
+      { outputGoodQty: 0, operatorScrapQty: 20 },
+    );
+    assert.equal(zeroGoodComp.status, 200);
+    assert.equal(zeroGoodComp.json.data.handover, null);
+    const wo2Done = (await apiJson(baseUrl, prodMgrSession, 'GET', `/api/v1/quality/work-orders/${d01Wo2.id}`)).json.data;
+    assert.equal(wo2Done.phases[0].status, 'QC_FAILED');
+    assert.equal(wo2Done.workOrder.status, 'COMPLETED');
+    assert.equal(wo2Done.workOrder.scrapQty, '20.000');
+    assert.equal(wo2Done.workOrder.releasedGoodQty, '0.000');
+
+    // ── D-01 Scenario 3 & D-02 Optional Calib & D-05 quality_rejections SQL Lock & D-08B Rework Assignment:
+    // Multi-stage + Multi-phase WO: Planned 20 -> P10 S1 (18 good, 2 scrap) -> P10 S2 (17 good, 1 scrap) ->
+    // P10 QC (15 accept, 1 rework, 1 reject) -> Rework assign & pass 1 -> P20 (16 good, 0 scrap) -> Final QC pass 16 -> WO COMPLETED!
+    const [d01ParentWo] = await db
+      .select()
+      .from(schema.productionWorkOrders)
+      .where(eq(schema.productionWorkOrders.organizationId, orgA.id))
+      .limit(1);
+    assert.ok(d01ParentWo);
+    const [d01WoOp10] = await db
+      .insert(schema.workOrderOperations)
+      .values({
+        organizationId: orgA.id,
+        workOrderId: d01ParentWo.id,
+        operationSequence: 20,
+        phaseNumber: 20,
+        operationCode: 'P10-MS',
+        operationName: 'Multi-Stage Turning',
+        isQcRequired: true,
+        isFinalOperation: false,
+        status: 'LOCKED',
+        eligibleInputQty: '0.000',
+      })
+      .returning();
+    const woOpIdPhase10 = d01WoOp10.id;
+    const d01Wo3Res = await apiJson(baseUrl, prodMgrSession, 'POST', '/api/v1/quality/work-orders', {
+      partNumberSnapshot: 'ROL-D01-S3',
+      partDescriptionSnapshot: 'Multi-Stage Multi-Phase Partial Scrap & Mix',
+      plannedQty: 20,
+      phases: [
+        {
+          phaseNumber: 10,
+          phaseCode: 'P10-MS',
+          phaseName: 'Multi-Stage Turning',
+          machineId: machine.id,
+          qualityGateId: optionalGate.id,
+          checkpointType: 'IN_PROCESS_PHASE',
+          isFinalPhase: false,
+          authoritativeWoOperationId: woOpIdPhase10,
+          stages: [
+            { stageOrder: 1, stageCode: 'S1', stageName: 'Rough', isFinalStage: false },
+            { stageOrder: 2, stageCode: 'S2', stageName: 'Finish', isFinalStage: true },
+          ],
+        },
+        {
+          phaseNumber: 20,
+          phaseCode: 'P20-FIN',
+          phaseName: 'Final CMM',
+          machineId: machine.id,
+          qualityGateId: optionalGate.id,
+          checkpointType: 'FINAL_CMM',
+          isFinalPhase: true,
+          stages: [{ stageOrder: 1, stageCode: 'S1', stageName: 'Final', isFinalStage: true }],
+        },
+      ],
+    });
+    assert.equal(d01Wo3Res.status, 201);
+    const d01Wo3 = d01Wo3Res.json.data.workOrder;
+    const [mP10, mP20] = d01Wo3Res.json.data.phases;
+
+    // D-04 contract check: mapOperationRefToQualityPhase resolves org-scoped & blocks cross-org
+    const adapter = qualityProductionBridgeService.createIntegrationContractAdapter({
+      ownershipMode: 'TRANSITIONAL_BRIDGE',
+    });
+    const mappedPhase = await adapter.mapOperationRefToQualityPhase({
+      organizationId: orgA.id,
+      authoritativeWoOperationId: woOpIdPhase10,
+    });
+    assert.ok(mappedPhase);
+    assert.equal(mappedPhase.phaseId, mP10.id);
+    assert.equal(mappedPhase.workOrderId, d01Wo3.id);
+    assert.equal(
+      await adapter.mapOperationRefToQualityPhase({
+        organizationId: orgB.id,
+        authoritativeWoOperationId: woOpIdPhase10,
+      }),
+      null,
+    );
+
+    // P10 S1 (18 good, 2 scrap) -> P10 S2 (17 good, 1 scrap)
+    await apiJson(baseUrl, operatorSession, 'POST', `/api/v1/quality/work-orders/${d01Wo3.id}/phases/${mP10.id}/stages/${mP10.stages[0].id}/start`, {});
+    await apiJson(baseUrl, operatorSession, 'POST', `/api/v1/quality/work-orders/${d01Wo3.id}/phases/${mP10.id}/stages/${mP10.stages[0].id}/complete`, { outputGoodQty: 18, operatorScrapQty: 2 });
+    await apiJson(baseUrl, operatorSession, 'POST', `/api/v1/quality/work-orders/${d01Wo3.id}/phases/${mP10.id}/stages/${mP10.stages[1].id}/start`, {});
+    const p10S2Comp = await apiJson(baseUrl, operatorSession, 'POST', `/api/v1/quality/work-orders/${d01Wo3.id}/phases/${mP10.id}/stages/${mP10.stages[1].id}/complete`, { outputGoodQty: 17, operatorScrapQty: 1 });
+    const insp3P10 = p10S2Comp.json.data.inspection;
+
+    // Optional calibration gate permits null equipmentId (200)
+    assert.equal(
+      (
+        await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${insp3P10.id}/measurements`, {
+          samples: [
+            { characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: null },
+            { characteristicSequence: 1, sampleIndex: 2, measuredNumericValue: 25.05, equipmentId: null },
+          ],
+        })
+      ).status,
+      200,
+    );
+    await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${insp3P10.id}/submit`, {});
+    const disp3 = await apiJson(baseUrl, approverSession, 'POST', `/api/v1/quality/inspections/${insp3P10.id}/disposition`, {
+      decision: 'PARTIAL_ACCEPT',
+      acceptedQty: 15,
+      reworkQty: 1,
+      rejectedQty: 1,
+      reworkInstructions: 'Re-finish 1 bore',
+      rejectionReasonCode: 'UNDERSIZE_1',
+      rejectionReasonDescription: '1 piece below min bore',
+    });
+    assert.equal(disp3.status, 200);
+    const rwOrderId = disp3.json.data.reworkOrderId;
+
+    // D-05 Direct SQL test: quality_rejections UPDATE and DELETE MUST fail with ERRCODE 23514
+    const [rejRow] = await db
+      .select()
+      .from(schema.qualityRejections)
+      .where(eq(schema.qualityRejections.workOrderId, d01Wo3.id))
+      .limit(1);
+    assert.ok(rejRow);
+    const rejClient = await pool.connect();
+    try {
+      await assert.rejects(
+        rejClient.query(`UPDATE quality_rejections SET rejected_qty = '999.000' WHERE id = $1`, [rejRow.id]),
+        (err: unknown) => (err as { code?: string }).code === '23514',
+      );
+      await assert.rejects(
+        rejClient.query(`DELETE FROM quality_rejections WHERE id = $1`, [rejRow.id]),
+        (err: unknown) => (err as { code?: string }).code === '23514',
+      );
+    } finally {
+      rejClient.release();
+    }
+
+    // D-08B: Assign & Start Rework with active employee vs inactive employee
+    const [activeEmp] = await db
+      .insert(schema.employeeProfiles)
+      .values({
+        employeeCode: 'EMP-RW-01',
+        firstName: 'Karan',
+        lastName: 'Mehta',
+        designation: 'CNC Setter',
+        department: 'Production',
+        employmentStatus: 'ACTIVE',
+        isActive: true,
+      })
+      .returning();
+    const [inactiveEmp] = await db
+      .insert(schema.employeeProfiles)
+      .values({
+        employeeCode: 'EMP-RW-99',
+        firstName: 'Former',
+        lastName: 'Worker',
+        employmentStatus: 'TERMINATED',
+        isActive: false,
+      })
+      .returning();
+
+    assert.equal(
+      (
+        await apiJson(baseUrl, prodMgrSession, 'POST', `/api/v1/quality/rework-orders/${rwOrderId}/start`, {
+          assignedEmployeeId: inactiveEmp.id,
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await apiJson(baseUrl, prodMgrSession, 'POST', `/api/v1/quality/rework-orders/${rwOrderId}/start`, {
+          assignedEmployeeId: activeEmp.id,
+        })
+      ).status,
+      200,
+    );
+    const rwListRes = await apiJson(baseUrl, prodMgrSession, 'GET', '/api/v1/quality/rework-orders?page=1&limit=30');
+    const assignedRw = rwListRes.json.data.find((x: { id: string }) => x.id === rwOrderId);
+    assert.equal(assignedRw.assignedEmployeeCode, 'EMP-RW-01');
+    assert.equal(assignedRw.assignedEmployeeName, 'Karan Mehta');
+
+    const rwDoneRes = await apiJson(
+      baseUrl,
+      prodMgrSession,
+      'POST',
+      `/api/v1/quality/rework-orders/${rwOrderId}/complete`,
+      { completedReworkQty: 1, scrapDuringReworkQty: 0 },
+    );
+    const ri3 = rwDoneRes.json.data.reinspection;
+    await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${ri3.id}/measurements`, {
+      samples: [
+        { characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: null },
+        { characteristicSequence: 1, sampleIndex: 2, measuredNumericValue: 25.0, equipmentId: null },
+      ],
+    });
+    await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${ri3.id}/submit`, {});
+    await apiJson(baseUrl, approverSession, 'POST', `/api/v1/quality/inspections/${ri3.id}/disposition`, {
+      decision: 'PASS',
+      acceptedQty: 1,
+      reworkQty: 0,
+      rejectedQty: 0,
+    });
+
+    // Finish Phase 20 with 16 units
+    await apiJson(baseUrl, operatorSession, 'POST', `/api/v1/quality/work-orders/${d01Wo3.id}/phases/${mP20.id}/stages/${mP20.stages[0].id}/start`, {});
+    const p20Comp = await apiJson(baseUrl, operatorSession, 'POST', `/api/v1/quality/work-orders/${d01Wo3.id}/phases/${mP20.id}/stages/${mP20.stages[0].id}/complete`, { outputGoodQty: 16, operatorScrapQty: 0 });
+    const p20Insp = p20Comp.json.data.inspection;
+    await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${p20Insp.id}/measurements`, {
+      samples: [
+        { characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: null },
+        { characteristicSequence: 1, sampleIndex: 2, measuredNumericValue: 25.0, equipmentId: null },
+      ],
+    });
+    await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${p20Insp.id}/submit`, {});
+    await apiJson(baseUrl, approverSession, 'POST', `/api/v1/quality/inspections/${p20Insp.id}/disposition`, {
+      decision: 'PASS',
+      acceptedQty: 16,
+      reworkQty: 0,
+      rejectedQty: 0,
+    });
+
+    const wo3Done = (await apiJson(baseUrl, prodMgrSession, 'GET', `/api/v1/quality/work-orders/${d01Wo3.id}`)).json.data;
+    assert.equal(wo3Done.workOrder.status, 'COMPLETED');
+    assert.equal(wo3Done.workOrder.releasedGoodQty, '16.000');
+    assert.equal(wo3Done.workOrder.scrapQty, '4.000');
+    assert.equal(wo3Done.workOrder.reworkPendingQty, '0.000');
+
+    // D-02 Regression Check: recordMeasurements with calibrated validEq -> flag validEq OUT_OF_TOLERANCE BEFORE submit -> blocks submit (409)!
+    const standaloneInspRes = await apiJson(baseUrl, inspectorSession, 'POST', '/api/v1/quality/inspections', {
+      inspectionType: 'INCOMING_RAW_MATERIAL',
+      checkpointType: 'INCOMING_RAW_MATERIAL',
+      qualityGateId: mandatoryGate.id,
+      inspectedQty: 5,
+    });
+    assert.equal(standaloneInspRes.status, 201);
+    const standaloneInsp = standaloneInspRes.json.data;
+    assert.equal(
+      (
+        await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${standaloneInsp.id}/measurements`, {
+          samples: [
+            { characteristicSequence: 1, sampleIndex: 1, measuredNumericValue: 25.0, equipmentId: validEq.id },
+            { characteristicSequence: 1, sampleIndex: 2, measuredNumericValue: 25.0, equipmentId: validEq.id },
+          ],
+        })
+      ).status,
+      200,
+    );
+    const flagValidRes = await apiJson(
+      baseUrl,
+      inspectorSession,
+      'POST',
+      `/api/v1/quality/equipment/${validEq.id}/flag-status`,
+      { status: 'OUT_OF_TOLERANCE', reason: 'Post-audit calibration failure check', impactLookbackDays: 30 },
+    );
+    assert.equal(flagValidRes.status, 200);
+    assert.equal(
+      (await apiJson(baseUrl, inspectorSession, 'POST', `/api/v1/quality/inspections/${standaloneInsp.id}/submit`, {})).status,
+      409,
+    );
+
+    // D-07 Final Contract Verification: enforce canonical qc_calibration_impact_status outcomes
+    // Reject non-canonical 'NO_IMPACT' and initial 'PENDING_REVIEW' via Zod validation (400),
+    // and accept all three canonical terminal outcomes: CONTAINED, REINSPECTED, CLEARED.
+    const impactListRes = await apiJson(
+      baseUrl,
+      inspectorSession,
+      'GET',
+      '/api/v1/quality/calibration/impact-reviews',
+    );
+    assert.equal(impactListRes.status, 200);
+    const pendingReviews = (
+      impactListRes.json.data as Array<{ review: { id: string; status: string } }>
+    ).filter((r) => r.review.status === 'PENDING_REVIEW');
+    assert.ok(pendingReviews.length >= 3, 'Expected at least 3 pending calibration impact reviews');
+
+    assert.equal(
+      (
+        await apiJson(
+          baseUrl,
+          inspectorSession,
+          'POST',
+          `/api/v1/quality/calibration/impact-reviews/${pendingReviews[0].review.id}/resolve`,
+          { status: 'NO_IMPACT', resolutionNotes: 'Attempted non-canonical NO_IMPACT outcome' },
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await apiJson(
+          baseUrl,
+          inspectorSession,
+          'POST',
+          `/api/v1/quality/calibration/impact-reviews/${pendingReviews[0].review.id}/resolve`,
+          { status: 'PENDING_REVIEW', resolutionNotes: 'Cannot resolve back to PENDING_REVIEW' },
+        )
+      ).status,
+      400,
+    );
+
+    const canonicalOutcomes: Array<{ status: 'CONTAINED' | 'REINSPECTED' | 'CLEARED'; notes: string }> = [
+      { status: 'CONTAINED', notes: 'Affected batch quarantined in containment hold area' },
+      { status: 'REINSPECTED', notes: 'Historical lot reinspected using calibrated CMM-02' },
+      { status: 'CLEARED', notes: 'Drift within guard band; lot verified and cleared' },
+    ];
+    for (let i = 0; i < canonicalOutcomes.length; i += 1) {
+      const targetId = pendingReviews[i].review.id;
+      const spec = canonicalOutcomes[i];
+      const res = await apiJson(
+        baseUrl,
+        inspectorSession,
+        'POST',
+        `/api/v1/quality/calibration/impact-reviews/${targetId}/resolve`,
+        { status: spec.status, resolutionNotes: spec.notes },
+      );
+      assert.equal(res.status, 200);
+      assert.equal(res.json.data.status, spec.status);
+      assert.equal(res.json.data.resolutionNotes, spec.notes);
+      assert.equal(res.json.data.reviewedByUserId, inspectorUser.id);
+    }
+
+    const reportsRes = await apiJson(baseUrl, approverSession, 'GET', '/api/v1/reports/categories/quality');
+    assert.equal(reportsRes.status, 200);
+    const kpiKeys = (reportsRes.json.data.kpis as Array<{ key: string; value: number }>).map((k) => k.key);
+    assert.ok(kpiKeys.includes('overdue_capas_count'));
+    assert.ok(kpiKeys.includes('operator_scrap_qty'));
+    const opScrapKpi = (reportsRes.json.data.kpis as Array<{ key: string; value: number }>).find(
+      (k) => k.key === 'operator_scrap_qty',
+    );
+    assert.ok((opScrapKpi?.value ?? 0) >= 25);
   });
 });

@@ -126,6 +126,21 @@ export interface QualityGateRecord {
   isActive: boolean;
 }
 
+export interface EquipmentCalibrationRecord {
+  id: string;
+  equipmentId: string;
+  calibrationDate: string;
+  nextDueDate: string;
+  calibrationResult: 'PASS' | 'FAIL' | 'LIMITED';
+  certificateNumber: string;
+  performedByName: string | null;
+  agencyName: string | null;
+  asFoundDeviation: string | null;
+  asLeftDeviation: string | null;
+  remarks: string | null;
+  createdAt: string;
+}
+
 export interface MeasuringEquipmentRecord {
   id: string;
   equipmentCode: string;
@@ -136,11 +151,20 @@ export interface MeasuringEquipmentRecord {
   modelNumber: string | null;
   locationDescription: string | null;
   accuracySpecification: string | null;
+  calibrationFrequencyDays: number | null;
   lastCalibrationDate: string | null;
   nextDueDate: string | null;
+  calibrationAgency: string | null;
+  certificateNumber: string | null;
   status: QcEquipmentStatus;
   statusReason: string | null;
   isActive: boolean;
+}
+
+export interface MeasuringEquipmentDetailResponse {
+  equipment: MeasuringEquipmentRecord;
+  calibrationHistory: EquipmentCalibrationRecord[];
+  impactReviews: CalibrationImpactReviewRow[];
 }
 
 export interface QcHandoverRow {
@@ -404,6 +428,9 @@ export interface QualityReworkRecord {
   scrapDuringReworkQty: string;
   instructions: string;
   status: string;
+  assignedEmployeeId?: string | null;
+  assignedEmployeeCode?: string | null;
+  assignedEmployeeName?: string | null;
   reinspectionId: string | null;
   reinspectionNumber: string | null;
   reinspectionStatus: string | null;

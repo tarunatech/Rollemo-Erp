@@ -516,3 +516,174 @@ export const routingExpectedOutputBasisEnum = pgEnum("routing_expected_output_ba
   "PER_CYCLE",
   "PER_BATCH",
 ]);
+
+export const workOrderStatusEnum = pgEnum("work_order_status", [
+  "DRAFT",
+  "RELEASED",
+  "IN_PROGRESS",
+  "ON_HOLD",
+  "COMPLETED",
+  "CANCELLED",
+]);
+
+export const workOrderPriorityEnum = pgEnum("work_order_priority", [
+  "LOW",
+  "NORMAL",
+  "HIGH",
+  "URGENT",
+]);
+
+export const workOrderSourceTypeEnum = pgEnum("work_order_source_type", [
+  "SALES_ORDER",
+  "STOCK_REPLENISHMENT",
+  "REWORK",
+  "TRIAL",
+]);
+
+export const workOrderOperationStatusEnum = pgEnum(
+  "work_order_operation_status",
+  [
+    "LOCKED",
+    "READY",
+    "IN_PROGRESS",
+    "PAUSED",
+    "AWAITING_QC",
+    "QC_PARTIALLY_RELEASED",
+    "QC_RELEASED",
+    "ON_HOLD",
+    "CANCELLED",
+  ],
+);
+
+export const machineDowntimeCategoryEnum = pgEnum(
+  "machine_downtime_category",
+  ["BREAKDOWN", "SETUP", "MATERIAL_WAIT", "REWORK", "MAINTENANCE", "OTHER"],
+);
+
+export const machineDowntimeStatusEnum = pgEnum(
+  "machine_downtime_status",
+  ["OPEN", "RESOLVED"],
+);
+
+// Module 13 — Inventory & FIFO Enums (15)
+export const invItemKindEnum = pgEnum("inv_item_kind", [
+  "PART",
+  "RAW_MATERIAL_SIZE",
+]);
+
+export const invStockStageEnum = pgEnum("inv_stock_stage", [
+  "RAW_MATERIAL",
+  "BOUGHT_OUT",
+  "WIP_COMPONENT",
+  "FINISHED_GOOD",
+  "TOOLING_SPARE",
+]);
+
+export const invReceiptTypeEnum = pgEnum("inv_receipt_type", [
+  "OPENING_BALANCE",
+  "MANUAL_RECEIPT",
+  "PURCHASE_GRN_REF",
+  "PRODUCTION_FG_RECEIPT",
+  "SUBCONTRACT_RETURN_REF",
+]);
+
+export const invReceiptStatusEnum = pgEnum("inv_receipt_status", [
+  "POSTED",
+  "PARTIALLY_REVERSED",
+  "REVERSED",
+]);
+
+export const invLotQcStatusEnum = pgEnum("inv_lot_qc_status", [
+  "PENDING_QC",
+  "PARTIALLY_ACCEPTED",
+  "ACCEPTED",
+  "QUARANTINED",
+  "REJECTED",
+]);
+
+export const invQcAppActionEnum = pgEnum("inv_qc_app_action", [
+  "INITIAL_INSPECTION_DISPOSITION",
+  "REINSPECTION_HOLD",
+  "REINSPECTION_RELEASE",
+  "FG_ELIGIBILITY_RECEIPT",
+]);
+
+export const invReservationSourceTypeEnum = pgEnum(
+  "inv_reservation_source_type",
+  ["WORK_ORDER", "SALES_ORDER", "MATERIAL_REQUEST", "MANUAL"],
+);
+
+export const invReservationStatusEnum = pgEnum("inv_reservation_status", [
+  "ACTIVE",
+  "PARTIALLY_CONSUMED",
+  "CONSUMED",
+  "RELEASED",
+  "CANCELLED",
+]);
+
+export const invIssueTypeEnum = pgEnum("inv_issue_type", [
+  "FIFO_GENERAL",
+  "RESERVATION_CONSUMPTION",
+  "WORK_ORDER_ISSUE",
+]);
+
+export const invIssueStatusEnum = pgEnum("inv_issue_status", [
+  "POSTED",
+  "PARTIALLY_REVERSED",
+  "REVERSED",
+]);
+
+export const invReturnStatusEnum = pgEnum("inv_return_status", [
+  "POSTED",
+  "PARTIALLY_REVERSED",
+  "REVERSED",
+]);
+
+export const invAdjustmentTypeEnum = pgEnum("inv_adjustment_type", [
+  "INCREASE",
+  "DECREASE",
+  "SCRAP_WRITE_OFF",
+]);
+
+export const invAdjustmentStatusEnum = pgEnum("inv_adjustment_status", [
+  "POSTED",
+  "REVERSED",
+]);
+
+export const invLedgerMovementTypeEnum = pgEnum("inv_ledger_movement_type", [
+  "OPENING_RECEIPT",
+  "MANUAL_RECEIPT",
+  "PURCHASE_GRN_RECEIPT",
+  "FG_RECEIPT",
+  "SUBCONTRACT_RETURN_RECEIPT",
+  "RECEIPT_REVERSAL",
+  "QC_PARTIAL_ACCEPT",
+  "QC_ACCEPT_RELEASE",
+  "QC_QUARANTINE_HOLD",
+  "QC_REJECT_SCRAP",
+  "SUPPLIER_RETURN",
+  "RESERVE",
+  "RESERVATION_RELEASE",
+  "RESERVATION_RELEASE_QUARANTINED",
+  "FIFO_ISSUE",
+  "WORK_ORDER_ISSUE",
+  "RESERVATION_CONSUMPTION",
+  "ISSUE_REVERSAL",
+  "SHOP_FLOOR_RETURN",
+  "SHOP_FLOOR_RETURN_REVERSAL",
+  "ADJUSTMENT_IN",
+  "ADJUSTMENT_OUT",
+  "SCRAP_WRITE_OFF",
+  "ADJUSTMENT_REVERSAL",
+]);
+
+export const invStockBucketEnum = pgEnum("inv_stock_bucket", [
+  "AVAILABLE",
+  "RESERVED",
+  "QUARANTINED",
+  "CONSUMED",
+  "REJECTED",
+  "SUPPLIER_RETURNED",
+  "RECEIPT_REVERSED",
+  "RETURN_REVERSED",
+]);

@@ -97,6 +97,7 @@ export default function DashboardPage() {
         data.people ||
         data.procurement ||
         data.quality ||
+        data.production ||
         data.unavailableModules.length > 0),
   );
 
@@ -429,6 +430,50 @@ export default function DashboardPage() {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {data.quality.kpis.map((kpi) => (
+                  <KpiLinkCard key={kpi.key} item={kpi} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Production & Shop Floor (Module 11) */}
+          {data.production && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[#1E1F22]">
+                  Production Work Orders & Shop Floor (Module 11)
+                </h2>
+                <Link
+                  to={data.production.drillDownRoute}
+                  className="text-xs font-medium text-[#004B57] hover:underline"
+                >
+                  Open Shop Floor Queue
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {data.production.kpis.map((kpi) => (
+                  <KpiLinkCard key={kpi.key} item={kpi} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Inventory & FIFO (Module 13) */}
+          {data.inventory && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-[#1E1F22]">
+                  Inventory & FIFO Control (Module 13)
+                </h2>
+                <Link
+                  to={data.inventory.drillDownRoute}
+                  className="text-xs font-medium text-[#004B57] hover:underline"
+                >
+                  Open Inventory Workspace
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {data.inventory.kpis.map((kpi) => (
                   <KpiLinkCard key={kpi.key} item={kpi} />
                 ))}
               </div>

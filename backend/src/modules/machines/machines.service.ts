@@ -23,11 +23,15 @@ import {
   createMachineBodySchema,
   deactivateMachineBodySchema,
   listMachinesQuerySchema,
+  reactivateMachineBodySchema,
+  retireMachineBodySchema,
   updateMachineBodySchema,
   type ChangeMachineStatusInput,
   type CreateMachineInput,
   type DeactivateMachineInput,
   type ListMachinesQuery,
+  type ReactivateMachineInput,
+  type RetireMachineInput,
   type UpdateMachineInput,
 } from './machines.validation.js';
 
@@ -99,6 +103,7 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
 
   async function assertUniqueIdentifiers(
     params: {
+      organizationId?: string | null;
       machineCode?: string;
       serialNumber?: string | null;
       assetTag?: string | null;
@@ -107,23 +112,52 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
     tx: DatabaseTransaction,
   ): Promise<void> {
     if (params.machineCode !== undefined) {
-      const existingByCode = await repo.findByCode(params.machineCode, tx);
+      const existingByCode = await repo.findByCode(
+        params.machineCode,
+        tx,
+        params.organizationId ?? null,
+      );
       if (existingByCode && existingByCode.id !== params.excludeMachineId) {
         throw ApiError.conflict(`Machine code "${params.machineCode}" already exists`);
       }
     }
     if (params.serialNumber) {
-      const existingBySerial = await repo.findBySerialNumber(params.serialNumber, tx);
+      const existingBySerial = await repo.findBySerialNumber(
+        params.serialNumber,
+        tx,
+        params.organizationId ?? null,
+      );
       if (existingBySerial && existingBySerial.id !== params.excludeMachineId) {
         throw ApiError.conflict(`Machine serialNumber "${params.serialNumber}" already exists`);
       }
     }
     if (params.assetTag) {
-      const existingByAssetTag = await repo.findByAssetTag(params.assetTag, tx);
+      const existingByAssetTag = await repo.findByAssetTag(
+        params.assetTag,
+        tx,
+        params.organizationId ?? null,
+      );
       if (existingByAssetTag && existingByAssetTag.id !== params.excludeMachineId) {
         throw ApiError.conflict(`Machine assetTag "${params.assetTag}" already exists`);
       }
     }
+  }
+
+  async function resolveOrgId(
+    actorOrOrg?: MachineActorContext | string | null,
+    tx?: DatabaseTransaction,
+  ): Promise<string | null> {
+    const requested =
+      typeof actorOrOrg === 'string'
+        ? actorOrOrg
+        : actorOrOrg && typeof actorOrOrg === 'object'
+          ? actorOrOrg.organizationId ?? null
+          : null;
+    if (repo.resolveOptionalOrganizationScope) {
+      const org = await repo.resolveOptionalOrganizationScope(requested, tx);
+      return org?.id ?? null;
+    }
+    return requested ?? null;
   }
 
   return {
@@ -134,21 +168,31 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
 
     async listMachines(
       rawFilters: Partial<ListMachinesQuery> = {},
+      actor?: MachineActorContext,
     ): Promise<{ items: MachineRecord[]; meta: PaginationMeta }> {
       const filters: MachineListFilters = parseServiceInput(listMachinesQuerySchema, rawFilters);
-      return repo.listMachines(filters);
+      const organizationId = await resolveOrgId(actor);
+      return repo.listMachines({ ...filters, organizationId });
     },
 
-    async getMachineById(machineId: string): Promise<MachineDetailRecord> {
-      const machine = await repo.findById(machineId);
+    async getMachineById(
+      machineId: string,
+      actor?: MachineActorContext,
+    ): Promise<MachineDetailRecord> {
+      const organizationId = await resolveOrgId(actor);
+      const machine = await repo.findById(machineId, undefined, organizationId);
       if (!machine) {
         throw ApiError.notFound('Machine not found');
       }
       return machine;
     },
 
-    async getIntegrationSummary(machineId: string): Promise<MachineMasterIntegrationSummary> {
-      const machine = await repo.findById(machineId);
+    async getIntegrationSummary(
+      machineId: string,
+      actor?: MachineActorContext,
+    ): Promise<MachineMasterIntegrationSummary> {
+      const organizationId = await resolveOrgId(actor);
+      const machine = await repo.findById(machineId, undefined, organizationId);
       if (!machine) {
         throw ApiError.notFound('Machine not found');
       }
@@ -172,9 +216,11 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
       const now = nowFn();
 
       const createdId = await runTx(async (tx) => {
+        const organizationId = await resolveOrgId(actor, tx);
         const category = await assertCategoryValid(input.categoryId, tx);
         await assertUniqueIdentifiers(
           {
+            organizationId,
             machineCode: input.machineCode,
             serialNumber: input.serialNumber ?? null,
             assetTag: input.assetTag ?? null,
@@ -184,6 +230,7 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
 
         const created = await repo.createMachine(
           {
+            ...(organizationId ? { organizationId } : {}),
             machineCode: input.machineCode,
             machineName: input.machineName,
             categoryId: category.id,
@@ -226,6 +273,7 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
             entityType: 'machine',
             entityId: created.id,
             updatedValues: {
+              organizationId,
               machineCode: created.machineCode,
               machineName: created.machineName,
               categoryCode: category.code,
@@ -241,7 +289,7 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
         return created.id;
       });
 
-      return this.getMachineById(createdId);
+      return this.getMachineById(createdId, actor);
     },
 
     async updateMachine(
@@ -253,7 +301,8 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
       const now = nowFn();
 
       await runTx(async (tx) => {
-        const locked = await repo.lockByIdForUpdate(machineId, tx);
+        const organizationId = await resolveOrgId(actor, tx);
+        const locked = await repo.lockByIdForUpdate(machineId, tx, organizationId);
         if (!locked) {
           throw ApiError.notFound('Machine not found');
         }
@@ -267,6 +316,7 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
 
         await assertUniqueIdentifiers(
           {
+            organizationId,
             machineCode: input.machineCode,
             serialNumber: input.serialNumber !== undefined ? input.serialNumber : undefined,
             assetTag: input.assetTag !== undefined ? input.assetTag : undefined,
@@ -331,7 +381,7 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
         );
       });
 
-      return this.getMachineById(machineId);
+      return this.getMachineById(machineId, actor);
     },
 
     async changeMachineStatus(
@@ -343,7 +393,8 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
       const now = nowFn();
 
       await runTx(async (tx) => {
-        const locked = await repo.lockByIdForUpdate(machineId, tx);
+        const organizationId = await resolveOrgId(actor, tx);
+        const locked = await repo.lockByIdForUpdate(machineId, tx, organizationId);
         if (!locked) {
           throw ApiError.notFound('Machine not found');
         }
@@ -393,9 +444,20 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
           const openMaintenanceOrders = repo.countOpenMaintenanceOrders
             ? await repo.countOpenMaintenanceOrders(machineId, tx)
             : 0;
+          const openDowntimeLogs = repo.countOpenDowntimeLogs
+            ? await repo.countOpenDowntimeLogs(machineId, tx)
+            : 0;
+          const activeOps = repo.countActiveWorkOrderOperations
+            ? await repo.countActiveWorkOrderOperations(machineId, tx)
+            : 0;
           if (activeBlockingHolds > 0 || openMaintenanceOrders > 0) {
             throw ApiError.conflict(
-              'Cannot retire machine with open maintenance orders or active blocking maintenance holds; cancel or complete and release active maintenance orders first',
+              'Cannot retire machine with open maintenance orders or active blocking maintenance holds',
+            );
+          }
+          if (openDowntimeLogs > 0 || activeOps > 0) {
+            throw ApiError.conflict(
+              'Cannot retire machine with open downtime logs or active work order operations',
             );
           }
         }
@@ -460,7 +522,7 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
         );
       });
 
-      return this.getMachineById(machineId);
+      return this.getMachineById(machineId, actor);
     },
 
     async deactivateMachine(
@@ -472,7 +534,8 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
       const now = nowFn();
 
       await runTx(async (tx) => {
-        const locked = await repo.lockByIdForUpdate(machineId, tx);
+        const organizationId = await resolveOrgId(actor, tx);
+        const locked = await repo.lockByIdForUpdate(machineId, tx, organizationId);
         if (!locked) {
           throw ApiError.notFound('Machine not found');
         }
@@ -488,9 +551,12 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
         const openMaintenanceOrders = repo.countOpenMaintenanceOrders
           ? await repo.countOpenMaintenanceOrders(machineId, tx)
           : 0;
-        if (openMaintenanceOrders > 0) {
+        const activeOps = repo.countActiveWorkOrderOperations
+          ? await repo.countActiveWorkOrderOperations(machineId, tx)
+          : 0;
+        if (openMaintenanceOrders > 0 || activeOps > 0) {
           throw ApiError.conflict(
-            'Cannot deactivate machine with open maintenance orders; cancel or complete and release active maintenance orders first',
+            'Cannot deactivate machine with open maintenance orders or active work order operations',
           );
         }
 
@@ -523,11 +589,107 @@ export function createMachineService(deps: MachineServiceDependencies = {}) {
         );
       });
 
-      return this.getMachineById(machineId);
+      return this.getMachineById(machineId, actor);
     },
 
-    async deleteMachine(machineId: string): Promise<never> {
-      const existing = await repo.findById(machineId);
+    async reactivateMachine(
+      machineId: string,
+      rawInput: ReactivateMachineInput,
+      actor: MachineActorContext,
+    ): Promise<MachineDetailRecord> {
+      const input = parseServiceInput(reactivateMachineBodySchema, rawInput);
+      const now = nowFn();
+
+      await runTx(async (tx) => {
+        const organizationId = await resolveOrgId(actor, tx);
+        const locked = await repo.lockByIdForUpdate(machineId, tx, organizationId);
+        if (!locked) {
+          throw ApiError.notFound('Machine not found');
+        }
+        if (locked.status === 'RETIRED') {
+          throw ApiError.conflict('Permanently RETIRED machines cannot be reactivated');
+        }
+        if (locked.isActive) {
+          throw ApiError.conflict('Machine is already active');
+        }
+
+        const activeBlockingHolds = repo.countActiveBlockingHolds
+          ? await repo.countActiveBlockingHolds(machineId, tx)
+          : 0;
+        const nextStatus: MachineOperationalStatus =
+          activeBlockingHolds > 0 && (locked.status === 'MAINTENANCE' || locked.status === 'BREAKDOWN')
+            ? locked.status
+            : 'IDLE';
+
+        await repo.updateMachineRow(
+          machineId,
+          {
+            isActive: true,
+            deactivatedAt: null,
+            deactivatedBy: null,
+            deactivationReason: null,
+            status: nextStatus,
+            statusReason:
+              nextStatus !== locked.status
+                ? `Reactivated (${input.reason})`
+                : locked.statusReason,
+            statusUpdatedAt: nextStatus !== locked.status ? now : locked.statusUpdatedAt,
+            statusUpdatedBy: nextStatus !== locked.status ? actor.userId : locked.statusUpdatedBy,
+            updatedBy: actor.userId,
+            updatedAt: now,
+          },
+          tx,
+        );
+
+        if (nextStatus !== locked.status) {
+          await repo.appendStatusHistory(
+            {
+              machineId,
+              fromStatus: locked.status,
+              toStatus: nextStatus,
+              reason: `Machine reactivated: ${input.reason}`,
+              changedBy: actor.userId,
+              changedAt: now,
+            },
+            tx,
+          );
+        }
+
+        await audit.record(
+          {
+            actorUserId: actor.userId,
+            action: 'MACHINE_REACTIVATED',
+            module: 'machines',
+            entityType: 'machine',
+            entityId: machineId,
+            previousValues: { isActive: false, status: locked.status },
+            updatedValues: { isActive: true, status: nextStatus, reason: input.reason },
+            ipAddress: actor.ipAddress ?? null,
+            userAgent: actor.userAgent ?? null,
+          },
+          tx,
+        );
+      });
+
+      return this.getMachineById(machineId, actor);
+    },
+
+    async retireMachine(
+      machineId: string,
+      rawInput: RetireMachineInput,
+      actor: MachineActorContext,
+    ): Promise<MachineDetailRecord> {
+      const input = parseServiceInput(retireMachineBodySchema, rawInput);
+      return this.changeMachineStatus(
+        machineId,
+        { status: 'RETIRED', reason: input.reason },
+        actor,
+      );
+    },
+
+    async deleteMachine(machineId: string, actor?: MachineActorContext): Promise<never> {
+      const organizationId = await resolveOrgId(actor);
+      const existing = await repo.findById(machineId, undefined, organizationId);
       if (!existing) {
         throw ApiError.notFound('Machine not found');
       }

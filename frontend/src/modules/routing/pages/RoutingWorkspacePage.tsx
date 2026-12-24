@@ -180,14 +180,24 @@ export function RoutingWorkspacePage() {
     const swapped = [...operations];
     const [moved] = swapped.splice(index, 1);
     swapped.splice(targetIdx, 0, moved);
+    const oldSeqToNewSeq = new Map(
+      swapped.map((op, idx) => [op.operationSequence, (idx + 1) * 10]),
+    );
     try {
       await reorderMut.mutateAsync(
-        swapped.map((op, idx) => ({
-          operationId: op.id,
-          operationSequence: (idx + 1) * 10,
-          dependsOnOperationSequence:
-            op.dependsOnOperationSequence !== null && idx > 0 ? idx * 10 : null,
-        })),
+        swapped.map((op, idx) => {
+          const newSeq = (idx + 1) * 10;
+          const mappedDep =
+            op.dependsOnOperationSequence !== null
+              ? oldSeqToNewSeq.get(op.dependsOnOperationSequence)
+              : undefined;
+          return {
+            operationId: op.id,
+            operationSequence: newSeq,
+            dependsOnOperationSequence:
+              mappedDep !== undefined && mappedDep < newSeq ? mappedDep : null,
+          };
+        }),
       );
     } catch (err) {
       setActionError(getErrorText(err));
@@ -288,18 +298,15 @@ export function RoutingWorkspacePage() {
     {
       key: 'qc',
       header: 'QC Checkpoint',
-      render: (op) =>
-        op.isQcRequired ? (
-          <div className="text-xs">
-            <Badge tone="gold">Mandatory QC</Badge>
-            <p className="mt-1 text-[11px] text-[#5C5F66]">
-              {op.qualityGateCode ?? op.checkpointType}
-              {op.inspectionPlanCode ? ` · ${op.inspectionPlanCode}` : ''}
-            </p>
-          </div>
-        ) : (
-          <Badge tone="neutral">Passthrough</Badge>
-        ),
+      render: (op) => (
+        <div className="text-xs">
+          <Badge tone="gold">{op.isQcRequired ? 'Mandatory QC' : 'Enforced QC on WO'}</Badge>
+          <p className="mt-1 text-[11px] text-[#5C5F66]">
+            {op.qualityGateCode ?? op.checkpointType}
+            {op.inspectionPlanCode ? ` · ${op.inspectionPlanCode}` : ''}
+          </p>
+        </div>
+      ),
     },
     ...(isDraft && canManageOperations
       ? [

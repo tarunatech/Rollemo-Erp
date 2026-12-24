@@ -58,6 +58,13 @@ export function MachinesRegisterPage() {
   const machines = machinesQuery.data?.data ?? [];
   const pagination = machinesQuery.data?.meta;
 
+  const statusCounts = {
+    idle: machines.filter((m) => m.isActive && m.status === 'IDLE').length,
+    running: machines.filter((m) => m.isActive && m.status === 'RUNNING').length,
+    maintenance: machines.filter((m) => m.isActive && m.status === 'MAINTENANCE').length,
+    breakdown: machines.filter((m) => m.isActive && m.status === 'BREAKDOWN').length,
+  };
+
   const hasActiveFilters = Boolean(
     searchInput.trim() || categoryIdFilter || statusFilter || activeFilter !== 'all',
   );
@@ -172,6 +179,33 @@ export function MachinesRegisterPage() {
           </div>
         }
       />
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-lg border border-[#E5E2DA] bg-white px-4 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C5F66]">
+            Available (Idle)
+          </p>
+          <p className="mt-1 text-xl font-bold text-emerald-700">{statusCounts.idle}</p>
+        </div>
+        <div className="rounded-lg border border-[#E5E2DA] bg-white px-4 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C5F66]">
+            Running Jobs
+          </p>
+          <p className="mt-1 text-xl font-bold text-sky-700">{statusCounts.running}</p>
+        </div>
+        <div className="rounded-lg border border-[#E5E2DA] bg-white px-4 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C5F66]">
+            Maintenance Hold
+          </p>
+          <p className="mt-1 text-xl font-bold text-amber-700">{statusCounts.maintenance}</p>
+        </div>
+        <div className="rounded-lg border border-[#E5E2DA] bg-white px-4 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C5F66]">
+            Breakdown
+          </p>
+          <p className="mt-1 text-xl font-bold text-rose-700">{statusCounts.breakdown}</p>
+        </div>
+      </div>
 
       <Card
         title="Filter Register"

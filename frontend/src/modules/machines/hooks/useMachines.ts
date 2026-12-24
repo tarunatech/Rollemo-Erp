@@ -4,9 +4,15 @@ import { QUERY_KEYS } from '@/constants/queryKeys';
 import { machinesService } from '../services/machines.service';
 import type {
   ChangeMachineStatusInput,
+  CreateDowntimeInput,
   CreateMachineInput,
   DeactivateMachineInput,
+  ListDowntimeQuery,
   ListMachinesQuery,
+  MachineOutcomesQuery,
+  ReactivateMachineInput,
+  ResolveDowntimeInput,
+  RetireMachineInput,
   UpdateMachineInput,
 } from '../types/machines.types';
 
@@ -37,6 +43,30 @@ export function useMachineDetailQuery(machineId: string) {
   });
 }
 
+export function useMachineOutcomesQuery(
+  machineId: string,
+  query: MachineOutcomesQuery = {},
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: QUERY_KEYS.machines.outcomes(machineId, query as Record<string, unknown>),
+    queryFn: () => machinesService.getMachineOutcomes(machineId, query),
+    enabled: (options.enabled ?? true) && Boolean(machineId),
+  });
+}
+
+export function useMachineDowntimeQuery(
+  machineId: string,
+  query: ListDowntimeQuery = {},
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: QUERY_KEYS.machines.downtime(machineId, query as Record<string, unknown>),
+    queryFn: () => machinesService.listMachineDowntime(machineId, query),
+    enabled: (options.enabled ?? true) && Boolean(machineId),
+  });
+}
+
 export function useMachineMutations(machineId?: string) {
   const queryClient = useQueryClient();
 
@@ -48,6 +78,8 @@ export function useMachineMutations(machineId?: string) {
     if (resolvedId) {
       tasks.push(
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.machines.detail(resolvedId) }),
+        queryClient.invalidateQueries({ queryKey: ['machines', 'outcomes', resolvedId] }),
+        queryClient.invalidateQueries({ queryKey: ['machines', 'downtime', resolvedId] }),
       );
     }
     await Promise.all(tasks);
@@ -129,10 +161,102 @@ export function useMachineMutations(machineId?: string) {
     },
   });
 
+  const reactivateMachine = useMutation({
+    meta: { skipErrorToast: true },
+    mutationFn: ({
+      targetId,
+      payload,
+    }: {
+      targetId?: string;
+      payload: ReactivateMachineInput;
+    }) => {
+      const id = targetId ?? machineId;
+      if (!id) {
+        throw new Error('Machine ID is required for reactivation.');
+      }
+      return machinesService.reactivateMachine(id, payload);
+    },
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(QUERY_KEYS.machines.detail(updated.id), updated);
+      await invalidateMachineCaches(updated.id);
+      toast.success(`Machine ${updated.machineCode} reactivated.`);
+    },
+  });
+
+  const retireMachine = useMutation({
+    meta: { skipErrorToast: true },
+    mutationFn: ({
+      targetId,
+      payload,
+    }: {
+      targetId?: string;
+      payload: RetireMachineInput;
+    }) => {
+      const id = targetId ?? machineId;
+      if (!id) {
+        throw new Error('Machine ID is required for retirement.');
+      }
+      return machinesService.retireMachine(id, payload);
+    },
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(QUERY_KEYS.machines.detail(updated.id), updated);
+      await invalidateMachineCaches(updated.id);
+      toast.success(`Machine ${updated.machineCode} permanently retired.`);
+    },
+  });
+
+  const logDowntime = useMutation({
+    meta: { skipErrorToast: true },
+    mutationFn: ({
+      targetId,
+      payload,
+    }: {
+      targetId?: string;
+      payload: CreateDowntimeInput;
+    }) => {
+      const id = targetId ?? machineId;
+      if (!id) {
+        throw new Error('Machine ID is required to log downtime.');
+      }
+      return machinesService.logMachineDowntime(id, payload);
+    },
+    onSuccess: async (created) => {
+      await invalidateMachineCaches(created.machineId);
+      toast.success(`Downtime ${created.downtimeNumber} logged.`);
+    },
+  });
+
+  const resolveDowntime = useMutation({
+    meta: { skipErrorToast: true },
+    mutationFn: ({
+      targetId,
+      downtimeId,
+      payload,
+    }: {
+      targetId?: string;
+      downtimeId: string;
+      payload: ResolveDowntimeInput;
+    }) => {
+      const id = targetId ?? machineId;
+      if (!id) {
+        throw new Error('Machine ID is required to resolve downtime.');
+      }
+      return machinesService.resolveMachineDowntime(id, downtimeId, payload);
+    },
+    onSuccess: async (resolved) => {
+      await invalidateMachineCaches(resolved.machineId);
+      toast.success(`Downtime ${resolved.downtimeNumber} resolved.`);
+    },
+  });
+
   return {
     createMachine,
     updateMachine,
     changeStatus,
     deactivateMachine,
+    reactivateMachine,
+    retireMachine,
+    logDowntime,
+    resolveDowntime,
   };
 }

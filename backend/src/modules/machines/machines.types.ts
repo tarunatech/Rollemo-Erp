@@ -11,6 +11,28 @@ export const MACHINE_OPERATIONAL_STATUSES = [
 
 export type MachineOperationalStatus = (typeof MACHINE_OPERATIONAL_STATUSES)[number];
 
+export const MACHINE_DOWNTIME_CATEGORIES = [
+  'BREAKDOWN',
+  'SETUP',
+  'MATERIAL_WAIT',
+  'REWORK',
+  'MAINTENANCE',
+  'OTHER',
+] as const;
+
+export type MachineDowntimeCategory = (typeof MACHINE_DOWNTIME_CATEGORIES)[number];
+
+export const MACHINE_DOWNTIME_STATUSES = ['OPEN', 'RESOLVED'] as const;
+export type MachineDowntimeStatus = (typeof MACHINE_DOWNTIME_STATUSES)[number];
+
+export type MachineAvailabilityStatus =
+  | 'AVAILABLE'
+  | 'RUNNING'
+  | 'BREAKDOWN'
+  | 'MAINTENANCE'
+  | 'INACTIVE'
+  | 'RETIRED';
+
 /**
  * Administrative operational status transition graph for Phase 12A.1.
  * Automatic production-driven or maintenance-driven transitions are deferred
@@ -49,6 +71,7 @@ export const DEFAULT_MACHINE_CATEGORIES: readonly DefaultMachineCategorySeed[] =
 
 export interface MachineActorContext {
   userId: string;
+  organizationId?: string | null;
   authenticatedUser?: AuthenticatedUser;
   ipAddress?: string | null;
   userAgent?: string | null;
@@ -68,6 +91,7 @@ export interface MachineCategoryRecord {
 
 export interface MachineRowRecord {
   id: string;
+  organizationId?: string | null;
   machineCode: string;
   machineName: string;
   categoryId: string;
@@ -107,8 +131,27 @@ export interface MachineRecord extends MachineRowRecord {
   category: Pick<MachineCategoryRecord, 'id' | 'code' | 'name'>;
 }
 
+export interface MachineAvailabilitySummary {
+  availabilityStatus: MachineAvailabilityStatus;
+  isAvailableForAssignment: boolean;
+  blockingReason: string | null;
+  blockingHoldCount: number;
+  blockingTicketNumbers: string[];
+  activeOperation: {
+    operationId: string;
+    workOrderId: string;
+    workOrderNumber: string;
+    operationSequence: number;
+    operationCode: string;
+    operationName: string;
+    operationStatus: string;
+    plannedQty: string;
+  } | null;
+}
+
 export interface MachineDetailRecord extends MachineRecord {
   statusHistory: MachineStatusHistoryRecord[];
+  availability?: MachineAvailabilitySummary;
 }
 
 export type MachineSortBy =
@@ -123,6 +166,7 @@ export type SortOrder = 'asc' | 'desc';
 export interface MachineListFilters {
   page: number;
   limit: number;
+  organizationId?: string | null;
   search?: string;
   categoryId?: string;
   categoryCode?: string;

@@ -25,6 +25,7 @@ import {
   machinePmRecurrenceUnitEnum,
 } from './enums.js';
 import { machines } from './machines.schema.js';
+import { organizations } from './organization.schema.js';
 import { employeeProfiles, users } from './users.schema.js';
 
 export interface MaintenanceChecklistTemplateItem {
@@ -50,6 +51,10 @@ export const machineMaintenancePlans = pgTable(
   'machine_maintenance_plans',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id').references(() => organizations.id, {
+      onDelete: 'restrict',
+      onUpdate: 'cascade',
+    }),
     machineId: uuid('machine_id')
       .notNull()
       .references(() => machines.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
@@ -130,6 +135,10 @@ export const machineMaintenanceOrders = pgTable(
   'machine_maintenance_orders',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id').references(() => organizations.id, {
+      onDelete: 'restrict',
+      onUpdate: 'cascade',
+    }),
     ticketNumber: varchar('ticket_number', { length: 40 }).notNull(),
     machineId: uuid('machine_id')
       .notNull()

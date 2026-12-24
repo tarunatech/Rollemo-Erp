@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Cpu, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
+import { ArrowRight, Cpu, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '@/app/router/routes';
 import { Badge } from '@/components/ui/Badge';
@@ -67,7 +67,7 @@ export function RoutingSequenceVisualizer({
                   {op.isQcRequired ? (
                     <Badge tone="gold">QC Gate Locked</Badge>
                   ) : (
-                    <Badge tone="neutral">Direct Passthrough</Badge>
+                    <Badge tone="gold">Legacy Op · Enforces QC on WO</Badge>
                   )}
                 </div>
 
@@ -121,13 +121,13 @@ export function RoutingSequenceVisualizer({
                       {op.inspectionPlanCode ? ` · Plan ${op.inspectionPlanCode}` : ''}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[#5C5F66]">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      {isFinal ? 'Completes WO' : 'Auto-releases next op'}
+                    <span className="inline-flex items-center gap-1 font-medium text-amber-800">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#F5B800]" />
+                      Mandatory Default QC Gate on Work Order
                     </span>
                   )}
 
-                  {canLinkQuality && op.isQcRequired && (
+                  {canLinkQuality && (
                     <Link
                       to={ROUTES.QUALITY_GATES}
                       className="font-semibold text-[#004B57] hover:underline"
@@ -143,7 +143,7 @@ export function RoutingSequenceVisualizer({
                   <div className="flex flex-col items-center gap-0.5 text-[10px] font-semibold uppercase tracking-wide">
                     <ArrowRight className="h-4 w-4 text-[#1E1F22]" />
                     <span className="whitespace-nowrap">
-                      {op.isQcRequired ? 'QC Release' : 'Passthrough'}
+                      QC Release
                     </span>
                   </div>
                 </div>

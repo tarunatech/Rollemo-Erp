@@ -9,11 +9,17 @@ import { validateRequest } from '../../middleware/validate.middleware.js';
 import { createMachineController, machineController } from './machines.controller.js';
 import {
   changeMachineStatusValidation,
+  createDowntimeValidation,
   createMachineValidation,
   deactivateMachineValidation,
+  listDowntimeValidation,
   listMachineCategoriesValidation,
   listMachinesValidation,
   machineIdParamValidation,
+  machineOutcomesValidation,
+  reactivateMachineValidation,
+  resolveDowntimeValidation,
+  retireMachineValidation,
   updateMachineValidation,
 } from './machines.validation.js';
 import { createMaintenanceController, maintenanceController } from './maintenance.controller.js';
@@ -251,7 +257,7 @@ export function createMachineRoutes(deps: MachineRouteDependencies = {}): Router
   router.post(
     '/:machineId/status',
     csrf,
-    permission('machines.master.update'),
+    anyPermission(['machines.status.manage', 'machines.master.update']),
     validateRequest(changeMachineStatusValidation),
     controller.changeStatus,
   );
@@ -259,9 +265,55 @@ export function createMachineRoutes(deps: MachineRouteDependencies = {}): Router
   router.post(
     '/:machineId/deactivate',
     csrf,
-    permission('machines.master.update'),
+    anyPermission(['machines.master.activate', 'machines.master.update']),
     validateRequest(deactivateMachineValidation),
     controller.deactivate,
+  );
+
+  router.post(
+    '/:machineId/reactivate',
+    csrf,
+    anyPermission(['machines.master.activate', 'machines.master.update']),
+    validateRequest(reactivateMachineValidation),
+    controller.reactivate,
+  );
+
+  router.post(
+    '/:machineId/retire',
+    csrf,
+    anyPermission(['machines.master.retire', 'machines.master.update']),
+    validateRequest(retireMachineValidation),
+    controller.retire,
+  );
+
+  router.get(
+    '/:machineId/outcomes',
+    anyPermission(['machines.outcomes.read', 'machines.master.read']),
+    validateRequest(machineOutcomesValidation),
+    controller.getOutcomes,
+  );
+
+  router.get(
+    '/:machineId/downtime',
+    anyPermission(['machines.downtime.read', 'machines.master.read']),
+    validateRequest(listDowntimeValidation),
+    controller.listDowntime,
+  );
+
+  router.post(
+    '/:machineId/downtime',
+    csrf,
+    anyPermission(['machines.downtime.create', 'machines.maintenance.report']),
+    validateRequest(createDowntimeValidation),
+    controller.logDowntime,
+  );
+
+  router.post(
+    '/:machineId/downtime/:downtimeId/resolve',
+    csrf,
+    anyPermission(['machines.downtime.resolve', 'machines.maintenance.manage']),
+    validateRequest(resolveDowntimeValidation),
+    controller.resolveDowntime,
   );
 
   return router;

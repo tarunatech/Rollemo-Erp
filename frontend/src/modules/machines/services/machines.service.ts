@@ -8,12 +8,20 @@ import {
 import { API_ENDPOINTS } from '@/services/api/endpoints';
 import type {
   ChangeMachineStatusInput,
+  CreateDowntimeInput,
   CreateMachineInput,
   DeactivateMachineInput,
+  ListDowntimeQuery,
   ListMachinesQuery,
   MachineCategoryRecord,
   MachineDetailRecord,
+  MachineDowntimeLogRecord,
+  MachineOutcomesQuery,
+  MachineOutcomesResponse,
   MachineRecord,
+  ReactivateMachineInput,
+  ResolveDowntimeInput,
+  RetireMachineInput,
   UpdateMachineInput,
 } from '../types/machines.types';
 
@@ -78,6 +86,75 @@ export const machinesService = {
   ): Promise<MachineDetailRecord> {
     return apiPost<MachineDetailRecord, DeactivateMachineInput>(
       API_ENDPOINTS.MACHINES.deactivate(machineId),
+      payload,
+    );
+  },
+
+  reactivateMachine(
+    machineId: string,
+    payload: ReactivateMachineInput,
+  ): Promise<MachineDetailRecord> {
+    return apiPost<MachineDetailRecord, ReactivateMachineInput>(
+      API_ENDPOINTS.MACHINES.reactivate(machineId),
+      payload,
+    );
+  },
+
+  retireMachine(
+    machineId: string,
+    payload: RetireMachineInput,
+  ): Promise<MachineDetailRecord> {
+    return apiPost<MachineDetailRecord, RetireMachineInput>(
+      API_ENDPOINTS.MACHINES.retire(machineId),
+      payload,
+    );
+  },
+
+  getMachineOutcomes(
+    machineId: string,
+    query?: MachineOutcomesQuery,
+  ): Promise<MachineOutcomesResponse> {
+    const params: Record<string, unknown> = {};
+    if (query?.dateFrom) params.dateFrom = query.dateFrom;
+    if (query?.dateTo) params.dateTo = query.dateTo;
+    return apiGet<MachineOutcomesResponse>(API_ENDPOINTS.MACHINES.outcomes(machineId), {
+      params,
+    });
+  },
+
+  listMachineDowntime(
+    machineId: string,
+    query?: ListDowntimeQuery,
+  ): Promise<PaginatedResult<MachineDowntimeLogRecord>> {
+    const params: Record<string, unknown> = {};
+    if (query?.page !== undefined) params.page = query.page;
+    if (query?.limit !== undefined) params.limit = query.limit;
+    if (query?.category) params.category = query.category;
+    if (query?.status) params.status = query.status;
+    if (query?.dateFrom) params.dateFrom = query.dateFrom;
+    if (query?.dateTo) params.dateTo = query.dateTo;
+    return apiGetPaginated<MachineDowntimeLogRecord>(API_ENDPOINTS.MACHINES.downtime(machineId), {
+      params,
+    });
+  },
+
+  logMachineDowntime(
+    machineId: string,
+    payload: CreateDowntimeInput,
+  ): Promise<MachineDowntimeLogRecord> {
+    return apiPost<MachineDowntimeLogRecord, CreateDowntimeInput>(
+      API_ENDPOINTS.MACHINES.downtime(machineId),
+      payload,
+    );
+  },
+
+  resolveMachineDowntime(
+    machineId: string,
+    downtimeId: string,
+    payload: ResolveDowntimeInput,
+  ): Promise<MachineDowntimeLogRecord> {
+    return apiPost<MachineDowntimeLogRecord, ResolveDowntimeInput>(
+      API_ENDPOINTS.MACHINES.downtimeResolve(machineId, downtimeId),
       payload,
     );
   },

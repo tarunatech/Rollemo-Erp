@@ -32,6 +32,8 @@ import {
   LazyReportViewerPage,
   LazyRoutingRegisterPage,
   LazyRoutingWorkspacePage,
+  LazyProductionQueuePage,
+  LazyProductionWorkspacePage,
   LazySettingsHubPage,
   LazyShiftDefinitionsPage,
   LazyShiftDetailPage,
@@ -85,6 +87,17 @@ import {
   LazyMaintenanceConsolePage,
   LazyMaintenanceOrderWorkspacePage,
   LazyMaintenancePlanDetailPage,
+  LazyInventoryDashboardPage,
+  LazyInventoryItemsPage,
+  LazyInventoryItemDetailPage,
+  LazyInventoryLotsPage,
+  LazyInventoryLotDetailPage,
+  LazyInventoryReceiptsPage,
+  LazyInventoryReservationsPage,
+  LazyInventoryIssuesPage,
+  LazyInventoryReturnsAdjustmentsPage,
+  LazyInventoryLedgerPage,
+  LazyInventoryReportsPage,
 } from "./lazyPages";
 import { ProtectedRoute, PublicOnlyRoute } from "./ProtectedRoute";
 import { ROUTES } from "./routes";
@@ -989,6 +1002,85 @@ export const router = createBrowserRouter([
               {
                 path: ROUTES.ROUTING_DETAIL,
                 element: <LazyRoutingWorkspacePage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermissions={["production.orders.read"]} />,
+            children: [
+              {
+                path: ROUTES.PRODUCTION,
+                element: <LazyProductionQueuePage />,
+              },
+              {
+                path: ROUTES.PRODUCTION_DETAIL,
+                element: <LazyProductionWorkspacePage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "inventory.stock.read",
+                  "inventory.items.read",
+                  "inventory.lots.read",
+                  "inventory.receipts.read",
+                  "inventory.reservations.read",
+                  "inventory.issues.read",
+                  "inventory.returns.read",
+                  "inventory.supplier_returns.read",
+                  "inventory.adjustments.read",
+                  "inventory.ledger.read",
+                  "reports.inventory.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.INVENTORY,
+                element: <LazyInventoryDashboardPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_ITEMS,
+                element: <LazyInventoryItemsPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_ITEM_DETAIL,
+                element: <LazyInventoryItemDetailPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_LOTS,
+                element: <LazyInventoryLotsPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_LOT_DETAIL,
+                element: <LazyInventoryLotDetailPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_RECEIPTS,
+                element: <LazyInventoryReceiptsPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_RESERVATIONS,
+                element: <LazyInventoryReservationsPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_ISSUES,
+                element: <LazyInventoryIssuesPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_RETURNS_ADJUSTMENTS,
+                element: <LazyInventoryReturnsAdjustmentsPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_LEDGER,
+                element: <LazyInventoryLedgerPage />,
+              },
+              {
+                path: ROUTES.INVENTORY_REPORTS,
+                element: <LazyInventoryReportsPage />,
               },
             ],
           },

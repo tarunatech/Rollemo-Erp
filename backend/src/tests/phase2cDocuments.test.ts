@@ -1084,6 +1084,71 @@ describe('Phase 2C.2-2C.5 Streaming Upload, Content Validation, Ownership, Downl
     }
   });
 
+  it('rejects malformed multipart payloads and surfaces real writeStream errors cleanly', async () => {
+    const root = await makeTempStorageDir();
+    const storage = new LocalStorageProvider({ storageRoot: root, skipRootPolicyValidation: true });
+    const harness = createInMemoryDocumentHarness(storage);
+    const app = harness.buildApp(() => fullDocUser);
+
+    // 1. Non-multipart Content-Type fails cleanly with 400 and leaves zero temp files
+    const badHeaderRes = await rawHttpRequest(app, 'POST', `/api/v1/documents/customers/${CUST_A_ID}`, {
+      headers: { 'Content-Type': 'application/json' },
+      body: Buffer.from(JSON.stringify({ file: 'nope' }), 'utf8'),
+    });
+    assert.equal(badHeaderRes.status, 400);
+
+    // 2. Truncated/malformed multipart body (missing closing boundary) fails with 400
+    const brokenBoundary = '----BrokenBoundary999';
+    const brokenMpRes = await rawHttpRequest(app, 'POST', `/api/v1/documents/customers/${CUST_A_ID}`, {
+      headers: { 'Content-Type': `multipart/form-data; boundary=${brokenBoundary}` },
+      body: Buffer.from(
+        `--${brokenBoundary}\r\nContent-Disposition: form-data; name="file"; filename="broken.txt"\r\nContent-Type: text/plain\r\n\r\nhello-unterminated`,
+        'utf8',
+      ),
+    });
+    assert.equal(brokenMpRes.status, 400);
+    assert.deepEqual(await fs.promises.readdir(path.join(root, '.tmp')), []);
+
+    // 3. Real writeStream open/write failure before settlement must NOT be swallowed
+    let cleanedUpTemp = false;
+    const failingStorage: LocalStorageProvider = Object.assign(
+      Object.create(Object.getPrototypeOf(storage)),
+      storage,
+      {
+        async createTempFile() {
+          return {
+            tempPath: path.join(root, 'missing-nonexistent-subdir', 'fail.part'),
+            async cleanup() {
+              cleanedUpTemp = true;
+            },
+          };
+        },
+      },
+    );
+    const failingHarness = createInMemoryDocumentHarness(failingStorage);
+    const failingApp = failingHarness.buildApp(() => fullDocUser);
+    const validMp = buildMultipartBody([
+      {
+        kind: 'file',
+        fieldName: 'file',
+        filename: 'good.txt',
+        contentType: 'text/plain',
+        content: Buffer.from('hello world', 'utf8'),
+      },
+    ]);
+    const writeErrRes = await rawHttpRequest(
+      failingApp,
+      'POST',
+      `/api/v1/documents/customers/${CUST_A_ID}`,
+      {
+        headers: { 'Content-Type': `multipart/form-data; boundary=${validMp.boundary}` },
+        body: validMp.body,
+      },
+    );
+    assert.equal(writeErrRes.status, 500);
+    assert.equal(cleanedUpTemp, true);
+  });
+
   it('enforces RBAC, ownership isolation across Customer/Enquiry/RFQ/RFQ-Item, safe downloads, checksum verification, compensation & soft-delete recovery', async () => {
     const root = await makeTempStorageDir();
     const storage = new LocalStorageProvider({ storageRoot: root, skipRootPolicyValidation: true });
@@ -3140,8 +3205,21 @@ describe('Phase 2C.9 Upload Finalization Fencing & Download/Purge Concurrency', 
 
     const closeBeforePipelineErr = trackedCloses;
     await new Promise<void>((resolve) => {
-      ctrl.downloadForOwner('CUSTOMER', 'customerId')(mockReqAbort, failingResStream, () => resolve());
-      setTimeout(resolve, 40);
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearInterval(poll);
+        clearTimeout(timeout);
+        resolve();
+      };
+      const poll = setInterval(() => {
+        if (trackedCloses >= closeBeforePipelineErr + 1) finish();
+      }, 10);
+      const timeout = setTimeout(finish, 2000);
+      ctrl.downloadForOwner('CUSTOMER', 'customerId')(mockReqAbort, failingResStream, () => {
+        if (trackedCloses >= closeBeforePipelineErr + 1) finish();
+      });
     });
     assert.ok(trackedCloses >= closeBeforePipelineErr + 1);
 

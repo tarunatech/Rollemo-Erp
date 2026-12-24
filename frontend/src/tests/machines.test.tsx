@@ -34,6 +34,13 @@ const ALL_MACHINE_PERMS = [
   'machines.master.read',
   'machines.master.create',
   'machines.master.update',
+  'machines.master.activate',
+  'machines.master.retire',
+  'machines.status.manage',
+  'machines.outcomes.read',
+  'machines.downtime.read',
+  'machines.downtime.create',
+  'machines.downtime.resolve',
 ];
 
 function buildUser(permissions: string[]): AuthenticatedUser {
@@ -660,5 +667,293 @@ describe('Machine Master Frontend (Phase 12A.2)', () => {
     expect(container.textContent).toContain('permanently RETIRED');
     expect(container.textContent).not.toContain('Change Status');
     expect(container.textContent).not.toContain('Edit Machine');
+  });
+
+  it('renders availability panel, outcomes vs QC reconciliation tab, downtime logging/resolve workflow, reactivate modal, and RBAC control hiding', async () => {
+    useAuthStore.setState({ status: 'authenticated', user: buildUser(ALL_MACHINE_PERMS) });
+
+    const inactiveWithAvail = buildMachineDetail({
+      isActive: false,
+      status: 'IDLE',
+      deactivationReason: 'Calibration check offline',
+      availability: {
+        availabilityStatus: 'INACTIVE',
+        isAvailableForAssignment: false,
+        blockingReason: 'Machine is inactive.',
+        blockingHoldCount: 1,
+        blockingTicketNumbers: ['MNT-2026-0099'],
+        activeOperation: {
+          operationId: 'op-1',
+          workOrderId: 'wo-1',
+          workOrderNumber: 'WO-2026-00012',
+          operationSequence: 10,
+          operationCode: 'OP10-TURN',
+          operationName: 'CNC Turning Rough',
+          operationStatus: 'PAUSED',
+          plannedQty: '50.000',
+        },
+      },
+    });
+
+    const reactivatedDetail = buildMachineDetail({
+      isActive: true,
+      status: 'IDLE',
+      availability: {
+        availabilityStatus: 'AVAILABLE',
+        isAvailableForAssignment: true,
+        blockingReason: null,
+        blockingHoldCount: 0,
+        blockingTicketNumbers: [],
+        activeOperation: null,
+      },
+    });
+
+    const getDetailSpy = vi
+      .spyOn(machinesService, 'getMachineDetail')
+      .mockResolvedValueOnce(inactiveWithAvail)
+      .mockResolvedValue(reactivatedDetail);
+
+    const reactivateSpy = vi
+      .spyOn(machinesService, 'reactivateMachine')
+      .mockResolvedValueOnce(reactivatedDetail);
+
+    vi.spyOn(machinesService, 'getMachineOutcomes').mockResolvedValue({
+      machineId: MACHINE_1_ID,
+      machineCode: 'CNC-T-01',
+      availability: inactiveWithAvail.availability,
+      formulaDocumentation: {
+        expectedOutputFormula: 'SUM(entry.runMinutes / cycleMinutesPerPiece)',
+        actualOutputRule: 'Shop-floor vs authoritative QC ledger',
+        varianceFormula: 'Actual Output - Expected Output',
+      },
+      kpis: {
+        producedGoodQty: 42,
+        operatorScrapQty: 3,
+        totalLoggedOutputQty: 45,
+        qcAcceptedQty: 39,
+        qcRejectedQty: 2,
+        qcReworkQty: 1,
+        qcHeldQty: 0,
+        expectedOutputQty: 48,
+        expectedOutputAvailable: true,
+        varianceQty: -6,
+        qcAcceptedVarianceQty: -9,
+        totalRunMinutes: 192,
+        totalSetupMinutes: 20,
+        totalEntryDowntimeMinutes: 10,
+        controlledDowntimeMinutes: 25,
+        openDowntimeCount: 1,
+        utilizationPct: 81.0,
+        utilizationStatus: 'CALCULATED',
+      },
+      downtimeByCategory: [{ category: 'BREAKDOWN', totalMinutes: 25, eventCount: 1 }],
+      operationsHistory: [
+        {
+          operationId: 'op-1',
+          workOrderId: 'wo-1',
+          workOrderNumber: 'WO-2026-00012',
+          workOrderStatus: 'IN_PROGRESS',
+          partNumberSnapshot: 'PRT-001',
+          partNameSnapshot: 'Precision Flange',
+          uom: 'NOS',
+          operationSequence: 10,
+          operationCode: 'OP10-TURN',
+          operationName: 'CNC Turning Rough',
+          operationStatus: 'IN_PROGRESS',
+          eligibleInputQty: 50,
+          producedGoodQty: 42,
+          operatorScrapQty: 3,
+          qcAcceptedQty: 39,
+          qcRejectedQty: 2,
+          qcReworkQty: 1,
+          qcHeldQty: 0,
+          actualSetupMinutes: 20,
+          actualRunMinutes: 192,
+          actualDowntimeMinutes: 10,
+          cycleTimeSnapshot: 4,
+          timeUnitSnapshot: 'MINUTES',
+          expectedOutputQty: 48,
+          varianceQty: -6,
+        },
+      ],
+      recentEntries: [],
+    });
+
+    const openDowntime = {
+      id: 'dt-1',
+      machineId: MACHINE_1_ID,
+      downtimeNumber: 'DT-2026-000001',
+      category: 'SETUP' as const,
+      status: 'OPEN' as const,
+      workOrderId: 'wo-1',
+      workOrderNumber: 'WO-2026-00012',
+      operationId: 'op-1',
+      operationCode: 'OP10-TURN',
+      operationName: 'CNC Turning Rough',
+      maintenanceOrderId: null,
+      maintenanceTicketNumber: null,
+      shiftId: null,
+      shiftCodeSnapshot: 'NIGHT_C',
+      shiftNameSnapshot: 'Night Shift C',
+      shiftProductionDate: '2026-12-11',
+      startedAt: '2026-12-12T01:15:00+05:30',
+      endedAt: null,
+      durationMinutes: null,
+      reasonDetail: 'Chuck jaw changeover',
+      resolutionNotes: null,
+      reportedByUserId: USER_ID,
+      reportedByEmail: 'shopfloor@rollamo.in',
+      resolvedByUserId: null,
+      resolvedByEmail: null,
+      resolvedAt: null,
+      createdAt: '2026-12-12T01:15:00+05:30',
+      updatedAt: '2026-12-12T01:15:00+05:30',
+    };
+
+    const resolvedDowntime = {
+      ...openDowntime,
+      status: 'RESOLVED' as const,
+      endedAt: '2026-12-12T01:45:00+05:30',
+      durationMinutes: 30,
+      resolutionNotes: 'Jaw alignment verified with dial test indicator',
+    };
+
+    const listDtSpy = vi
+      .spyOn(machinesService, 'listMachineDowntime')
+      .mockResolvedValueOnce({
+        data: [openDowntime],
+        meta: { page: 1, limit: 15, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValueOnce({
+        data: [openDowntime],
+        meta: { page: 1, limit: 15, total: 1, totalPages: 1 },
+      })
+      .mockResolvedValue({
+        data: [resolvedDowntime],
+        meta: { page: 1, limit: 15, total: 1, totalPages: 1 },
+      });
+
+    const logDtSpy = vi
+      .spyOn(machinesService, 'logMachineDowntime')
+      .mockResolvedValueOnce(openDowntime);
+
+    const resolveDtSpy = vi
+      .spyOn(machinesService, 'resolveMachineDowntime')
+      .mockResolvedValueOnce(resolvedDowntime);
+
+    await renderWithRouter(
+      <Routes>
+        <Route path={ROUTES.MACHINE_DETAIL} element={<MachineWorkspacePage />} />
+      </Routes>,
+      [ROUTES.machineDetail(MACHINE_1_ID)],
+    );
+
+    // Overview shows availability, WO link, blocking hold ticket & Reactivate action
+    expect(container.textContent).toContain('WO-2026-00012');
+    expect(container.textContent).toContain('MNT-2026-0099');
+    expect(container.textContent).toContain('Reactivate');
+
+    // Reactivate machine modal validation + submit
+    await act(async () => {
+      clickButtonByText('Reactivate');
+    });
+    const reactReason = container.querySelector('#machine-reactivate-reason') as HTMLTextAreaElement;
+    await act(async () => {
+      setNativeInputValue(reactReason, 'Calibration certificate verified');
+    });
+    await act(async () => {
+      clickButtonByText('Reactivate Machine');
+    });
+    await flushPromises();
+    expect(reactivateSpy).toHaveBeenCalledWith(MACHINE_1_ID, {
+      reason: 'Calibration certificate verified',
+    });
+
+    // Switch to Outcomes & Variance tab
+    await act(async () => {
+      clickButtonByText('Outcomes & Variance');
+    });
+    await flushPromises();
+    expect(container.textContent).toContain('48');
+    expect(container.textContent).toContain('42');
+    expect(container.textContent).toContain('39');
+    expect(container.textContent).toContain('81%');
+
+    // Switch to Downtime Logs tab
+    await act(async () => {
+      clickButtonByText('Downtime Logs');
+    });
+    await flushPromises();
+    expect(container.textContent).toContain('DT-2026-000001');
+    expect(container.textContent).toContain('Chuck jaw changeover');
+
+    // Log Downtime validation & submit
+    await act(async () => {
+      clickButtonByText('Log Downtime');
+    });
+    await act(async () => {
+      clickButtonByText('Record Downtime');
+    });
+    expect(container.textContent).toContain('Downtime reason must be at least 3 characters.');
+    expect(logDtSpy).not.toHaveBeenCalled();
+
+    const dtReason = container.querySelector('#machine-downtime-reason') as HTMLTextAreaElement;
+    await act(async () => {
+      setNativeInputValue(dtReason, 'Tool turret index fault');
+    });
+    await act(async () => {
+      clickButtonByText('Record Downtime');
+    });
+    await flushPromises();
+    expect(logDtSpy).toHaveBeenCalledTimes(1);
+
+    // Resolve open downtime log
+    await act(async () => {
+      clickButtonByText('Resolve');
+    });
+    const resolveNotes = container.querySelector(
+      '#machine-downtime-resolve-notes',
+    ) as HTMLTextAreaElement;
+    await act(async () => {
+      setNativeInputValue(resolveNotes, 'Cleared sensor and tested turret');
+    });
+    await act(async () => {
+      clickButtonByText('Resolve Downtime');
+    });
+    await flushPromises();
+    expect(resolveDtSpy).toHaveBeenCalledWith(MACHINE_1_ID, 'dt-1', {
+      endedAt: undefined,
+      resolutionNotes: 'Cleared sensor and tested turret',
+    });
+    expect(listDtSpy).toHaveBeenCalled();
+    expect(getDetailSpy).toHaveBeenCalled();
+
+    // Operator without master.activate/retire/downtime.resolve cannot see restricted controls
+    useAuthStore.setState({
+      status: 'authenticated',
+      user: buildUser(['machines.master.read', 'machines.downtime.read', 'machines.downtime.create']),
+    });
+    listDtSpy.mockResolvedValueOnce({
+      data: [openDowntime],
+      meta: { page: 1, limit: 15, total: 1, totalPages: 1 },
+    });
+    getDetailSpy.mockResolvedValueOnce(inactiveWithAvail);
+    await renderWithRouter(
+      <Routes>
+        <Route path={ROUTES.MACHINE_DETAIL} element={<MachineWorkspacePage />} />
+      </Routes>,
+      [ROUTES.machineDetail(MACHINE_1_ID)],
+    );
+    expect(container.textContent).not.toContain('Reactivate');
+    expect(container.textContent).not.toContain('Retire');
+    await act(async () => {
+      clickButtonByText('Downtime Logs');
+    });
+    await flushPromises();
+    expect(container.textContent).toContain('Log Downtime');
+    const resolveButtons = Array.from(container.querySelectorAll('button')).filter(
+      (b) => b.textContent?.trim() === 'Resolve',
+    );
+    expect(resolveButtons).toHaveLength(0);
   });
 });

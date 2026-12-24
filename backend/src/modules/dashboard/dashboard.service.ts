@@ -111,6 +111,8 @@ function maskPermsByExistingTables(
         'quality_ncrs',
         'quality_measuring_equipment',
       ),
+    canReadInventory:
+      perms.canReadInventory && hasAll('inventory_lots', 'inventory_item_configs'),
   };
 }
 
@@ -587,6 +589,9 @@ export function createDashboardService(repo: DashboardRepositoryContract = dashb
         const kpis: DashboardKpiMetricItem[] = [];
         if (perms.canReadMachines && currentAgg.machine) {
           const active = toNum(currentAgg.machine.active_count);
+          const available = toNum(currentAgg.machine.available_count);
+          const running = toNum(currentAgg.machine.running_count);
+          const maintenanceCnt = toNum(currentAgg.machine.maintenance_count);
           const breakdown = toNum(currentAgg.machine.breakdown_count);
           const availPct = active > 0 ? ((active - breakdown) / active) * 100 : 0;
           kpis.push(
@@ -600,6 +605,39 @@ export function createDashboardService(repo: DashboardRepositoryContract = dashb
                 drillDownRoute: '/machines',
               },
               active,
+            ),
+            metric(
+              {
+                key: 'available_machines',
+                label: 'Available Machines',
+                unit: 'count',
+                sourceTables: ['machines'],
+                formula: "COUNT(machines.id) WHERE is_active = true AND status = 'IDLE'",
+                drillDownRoute: '/machines',
+              },
+              available,
+            ),
+            metric(
+              {
+                key: 'running_machines',
+                label: 'Running Machines',
+                unit: 'count',
+                sourceTables: ['machines'],
+                formula: "COUNT(machines.id) WHERE is_active = true AND status = 'RUNNING'",
+                drillDownRoute: '/machines',
+              },
+              running,
+            ),
+            metric(
+              {
+                key: 'maintenance_machines',
+                label: 'In Maintenance / Breakdown',
+                unit: 'count',
+                sourceTables: ['machines'],
+                formula: "COUNT(machines.id) WHERE is_active = true AND status IN ('MAINTENANCE', 'BREAKDOWN')",
+                drillDownRoute: '/machines',
+              },
+              maintenanceCnt + breakdown,
             ),
             metric(
               {
@@ -1019,9 +1057,171 @@ export function createDashboardService(repo: DashboardRepositoryContract = dashb
         };
       }
 
+      // 6b. Production & Work Orders (Module 11)
+      let production: DashboardCockpitResponse['production'] = null;
+      if (perms.canReadProduction && suppAgg.productionSummary) {
+        const activeWos = toNum(suppAgg.productionSummary.active_work_orders);
+        const awaitingQcOps = toNum(suppAgg.productionSummary.awaiting_qc_operations);
+        const completedGood = toNum(suppAgg.productionSummary.completed_good_qty);
+        const prodScrap = toNum(suppAgg.productionSummary.scrap_qty);
+
+        if (awaitingQcOps > 0) {
+          alerts.push({
+            id: 'production-ops-awaiting-qc',
+            severity: 'warning',
+            moduleKey: 'production',
+            title: `${awaitingQcOps} Work Order Operation(s) Awaiting QC Gate`,
+            detail: 'Downstream operations remain locked until Quality Control completes inspection disposition.',
+            count: awaitingQcOps,
+            actionRoute: '/production',
+          });
+        }
+
+        production = {
+          authorized: true,
+          kpis: [
+            metric(
+              {
+                key: 'active_work_orders',
+                label: 'Active Work Orders',
+                unit: 'count',
+                sourceTables: ['production_work_orders'],
+                formula: "COUNT(production_work_orders.id) WHERE status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD')",
+                drillDownRoute: '/production',
+              },
+              activeWos,
+            ),
+            metric(
+              {
+                key: 'completed_good_qty',
+                label: 'QC-Accepted Output Qty',
+                unit: 'count',
+                sourceTables: ['production_work_orders'],
+                formula: 'SUM(production_work_orders.completed_good_qty)',
+                drillDownRoute: '/production',
+              },
+              completedGood,
+            ),
+            metric(
+              {
+                key: 'awaiting_qc_operations',
+                label: 'Ops Awaiting QC Gate',
+                unit: 'count',
+                sourceTables: ['work_order_operations'],
+                formula: "COUNT(work_order_operations.id) WHERE status = 'AWAITING_QC'",
+                drillDownRoute: '/production',
+              },
+              awaitingQcOps,
+            ),
+            metric(
+              {
+                key: 'production_scrap_qty',
+                label: 'Production Scrap Qty',
+                unit: 'count',
+                sourceTables: ['production_work_orders'],
+                formula: 'SUM(production_work_orders.scrap_qty)',
+                drillDownRoute: '/reports/category/production',
+              },
+              prodScrap,
+            ),
+          ],
+          statusDistribution: suppAgg.productionStatusSlice,
+          drillDownRoute: '/production',
+        };
+      }
+
+      // 6c. Inventory & FIFO (Module 13)
+      let inventory: DashboardCockpitResponse['inventory'] = null;
+      if (perms.canReadInventory && suppAgg.inventorySummary) {
+        const inv = suppAgg.inventorySummary;
+        const lowStockCount = toNum(inv.low_stock_items);
+        const expiredQty = toNum(inv.expired_on_hand_qty);
+
+        if (lowStockCount > 0) {
+          alerts.push({
+            id: 'inventory-low-stock',
+            severity: 'warning',
+            moduleKey: 'inventory',
+            title: `${lowStockCount} Inventory Item(s) At or Below Reorder Point`,
+            detail: 'Review stock on hand and trigger replenishment receipts.',
+            count: lowStockCount,
+            actionRoute: '/inventory/items',
+          });
+        }
+        if (expiredQty > 0) {
+          alerts.push({
+            id: 'inventory-expired-stock',
+            severity: 'critical',
+            moduleKey: 'inventory',
+            title: `${expiredQty} Units of Expired On-Hand Stock Quarantined`,
+            detail: 'Expired stock is blocked from FIFO allocation until reviewed/disposed.',
+            count: expiredQty,
+            actionRoute: '/inventory/lots',
+          });
+        }
+
+        const invKpis: DashboardKpiMetricItem[] = [
+          metric(
+            {
+              key: 'inventory_configured_items',
+              label: 'Configured Items',
+              unit: 'count',
+              sourceTables: ['inventory_item_configs'],
+              formula: 'COUNT(inventory_item_configs.id) WHERE is_active = true',
+              drillDownRoute: '/inventory/items',
+            },
+            toNum(inv.configured_items),
+          ),
+          metric(
+            {
+              key: 'inventory_available_qty',
+              label: 'Available Stock Qty',
+              unit: 'count',
+              sourceTables: ['inventory_lots'],
+              formula: 'SUM(inventory_lots.available_qty)',
+              drillDownRoute: '/inventory/lots',
+            },
+            toNum(inv.available_qty),
+          ),
+          metric(
+            {
+              key: 'inventory_quarantined_qty',
+              label: 'Quarantined Stock Qty',
+              unit: 'count',
+              sourceTables: ['inventory_lots'],
+              formula: 'SUM(inventory_lots.quarantined_qty)',
+              drillDownRoute: '/inventory/lots',
+            },
+            toNum(inv.quarantined_qty),
+          ),
+        ];
+
+        if (perms.isSuperAdmin || perms.permissionSet.has('inventory.valuation.read')) {
+          invKpis.push(
+            metric(
+              {
+                key: 'inventory_valuation_inr',
+                label: 'On-Hand FIFO Valuation',
+                unit: 'currency_inr',
+                sourceTables: ['inventory_lots'],
+                formula: 'SUM((available_qty + reserved_qty + quarantined_qty) * unit_cost_inr)',
+                drillDownRoute: '/inventory',
+              },
+              toNum(inv.total_valuation_inr),
+            ),
+          );
+        }
+
+        inventory = {
+          authorized: true,
+          kpis: invKpis,
+          drillDownRoute: '/inventory',
+        };
+      }
+
       // 7. Unimplemented Modules (only exposed to roles authorized for that domain, zero fake numbers)
       const unavailableModules: DashboardUnavailableModuleBlock[] = [];
-      if (perms.canReadProduction) {
+      if (perms.canReadProduction && !production) {
         const catMeta = REPORT_CATEGORY_MAP.get('production');
         unavailableModules.push({
           moduleKey: 'production',
@@ -1053,7 +1253,7 @@ export function createDashboardService(repo: DashboardRepositoryContract = dashb
           ],
         });
       }
-      if (perms.canReadInventory) {
+      if (rawPerms.canReadInventory && !inventory) {
         const catMeta = REPORT_CATEGORY_MAP.get('inventory');
         unavailableModules.push({
           moduleKey: 'inventory',
@@ -1061,7 +1261,7 @@ export function createDashboardService(repo: DashboardRepositoryContract = dashb
           availabilityStatus: 'SOURCE_MODULE_NOT_IMPLEMENTED',
           missingReason:
             catMeta?.missingSourceReason ??
-            'Inventory stock balances, GRN & Warehouse ledger module is not yet implemented.',
+            'Inventory stock balances, GRN & Warehouse ledger module tables are not present in this snapshot.',
           expectedMetrics: [
             'Stock Valuation & On-Hand Lots',
             'Low-Stock Alerts',
@@ -1111,6 +1311,8 @@ export function createDashboardService(repo: DashboardRepositoryContract = dashb
         people,
         procurement,
         quality,
+        production,
+        inventory,
         unavailableModules,
         alerts,
         queryDurationMs: Date.now() - startMs,

@@ -1,18 +1,32 @@
-import { AlertOctagon, ArrowLeft, Edit2, PowerOff, RefreshCw, ShieldAlert, Wrench } from 'lucide-react';
+import {
+  AlertOctagon,
+  Archive,
+  ArrowLeft,
+  Edit2,
+  Power,
+  PowerOff,
+  RefreshCw,
+  ShieldAlert,
+  Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ROUTES } from '@/app/router/routes';
 import { PageHeader } from '@/components/common';
 import { ErrorState, LoadingState } from '@/components/feedback';
 import { Button } from '@/components/ui';
-import { hasPermission } from '@/modules/auth/utils/permissions';
+import { hasAnyPermission, hasPermission } from '@/modules/auth/utils/permissions';
 import { useAuthStore } from '@/store/auth.store';
 import { MachineActiveBadge, MachineStatusBadge } from '../components/MachineBadges';
+import { MachineDowntimeSection } from '../components/MachineDowntimeSection';
 import {
   MachineDeactivateModal,
+  MachineReactivateModal,
+  MachineRetireModal,
   MachineStatusTransitionModal,
 } from '../components/MachineLifecycleModals';
 import { MachineMaintenanceSection } from '../components/MachineMaintenanceSection';
+import { MachineOutcomesSection } from '../components/MachineOutcomesSection';
 import { MachineOverviewSection } from '../components/MachineOverviewSection';
 import { MachineSpecificationsSection } from '../components/MachineSpecificationsSection';
 import { MachineStatusHistorySection } from '../components/MachineStatusHistorySection';
@@ -29,19 +43,32 @@ import {
 import type { CreateCorrectiveOrderInput } from '../types/maintenance.types';
 import { getSafeMachineErrorMessage, isConflictApiError } from '../utils/machineApiError';
 
-type WorkspaceTab = 'overview' | 'specifications' | 'maintenance' | 'history';
+type WorkspaceTab =
+  | 'overview'
+  | 'outcomes'
+  | 'downtime'
+  | 'specifications'
+  | 'maintenance'
+  | 'history';
 
 export function MachineWorkspacePage() {
   const navigate = useNavigate();
   const { machineId = '' } = useParams<{ machineId: string }>();
   const user = useAuthStore((s) => s.user);
   const canUpdate = hasPermission(user, 'machines.master.update');
+  const canManageStatus = hasAnyPermission(user, ['machines.status.manage', 'machines.master.update']);
+  const canActivate = hasAnyPermission(user, ['machines.master.activate', 'machines.master.update']);
+  const canRetire = hasAnyPermission(user, ['machines.master.retire', 'machines.master.update']);
+  const canReadOutcomes = hasAnyPermission(user, ['machines.outcomes.read', 'machines.master.read']);
+  const canReadDowntime = hasAnyPermission(user, ['machines.downtime.read', 'machines.master.read']);
   const canReadMaintenance = hasPermission(user, 'machines.maintenance.read');
   const canReportMaintenance = hasPermission(user, 'machines.maintenance.report');
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [deactivateModalOpen, setDeactivateModalOpen] = useState(false);
+  const [reactivateModalOpen, setReactivateModalOpen] = useState(false);
+  const [retireModalOpen, setRetireModalOpen] = useState(false);
   const [breakdownModalOpen, setBreakdownModalOpen] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -52,7 +79,8 @@ export function MachineWorkspacePage() {
   );
   const machine = detailQuery.data;
   const activeBlockingHolds = canReadMaintenance ? (blockingHoldsQuery.data?.data ?? []) : [];
-  const { changeStatus, deactivateMachine } = useMachineMutations(machineId);
+  const { changeStatus, deactivateMachine, reactivateMachine, retireMachine } =
+    useMachineMutations(machineId);
   const { createCorrectiveOrder } = useMaintenanceMutations({ machineId });
 
   if (detailQuery.isLoading) {
@@ -94,8 +122,10 @@ export function MachineWorkspacePage() {
   const isRetired = machine.status === 'RETIRED';
   const allowedNextStatuses = ALLOWED_MACHINE_STATUS_TRANSITIONS[machine.status];
   const canEditMachine = canUpdate && !isRetired;
-  const canTransitionStatus = canUpdate && machine.isActive && allowedNextStatuses.length > 0;
-  const canDeactivateMachine = canUpdate && machine.isActive;
+  const canTransitionStatus = canManageStatus && machine.isActive && allowedNextStatuses.length > 0;
+  const canDeactivateMachine = canActivate && machine.isActive;
+  const canReactivateMachine = canActivate && !machine.isActive && !isRetired;
+  const canRetireMachine = canRetire && !isRetired;
 
   const handleStatusSubmit = async (payload: {
     status: MachineOperationalStatus;
@@ -133,6 +163,42 @@ export function MachineWorkspacePage() {
       }
       setModalError(
         getSafeMachineErrorMessage(error, 'Failed to deactivate machine record.'),
+      );
+    }
+  };
+
+  const handleReactivateSubmit = async (payload: { reason: string }) => {
+    setModalError(null);
+    try {
+      await reactivateMachine.mutateAsync({
+        targetId: machine.id,
+        payload,
+      });
+      setReactivateModalOpen(false);
+    } catch (error) {
+      if (isConflictApiError(error)) {
+        await detailQuery.refetch();
+      }
+      setModalError(
+        getSafeMachineErrorMessage(error, 'Failed to reactivate machine record.'),
+      );
+    }
+  };
+
+  const handleRetireSubmit = async (payload: { reason: string }) => {
+    setModalError(null);
+    try {
+      await retireMachine.mutateAsync({
+        targetId: machine.id,
+        payload,
+      });
+      setRetireModalOpen(false);
+    } catch (error) {
+      if (isConflictApiError(error)) {
+        await detailQuery.refetch();
+      }
+      setModalError(
+        getSafeMachineErrorMessage(error, 'Failed to retire machine record.'),
       );
     }
   };
@@ -231,6 +297,32 @@ export function MachineWorkspacePage() {
                 Deactivate
               </Button>
             )}
+            {canReactivateMachine && (
+              <Button
+                size="sm"
+                variant="primary"
+                leftIcon={<Power className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setModalError(null);
+                  setReactivateModalOpen(true);
+                }}
+              >
+                Reactivate
+              </Button>
+            )}
+            {canRetireMachine && machine.status !== 'RUNNING' && (
+              <Button
+                size="sm"
+                variant="outline"
+                leftIcon={<Archive className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  setModalError(null);
+                  setRetireModalOpen(true);
+                }}
+              >
+                Retire
+              </Button>
+            )}
           </div>
         }
       />
@@ -302,18 +394,23 @@ export function MachineWorkspacePage() {
       <div className="flex flex-wrap gap-2 border-b border-[#E5E2DA] pb-3" role="tablist">
         {(
           [
-            { id: 'overview', label: 'Overview' },
-            { id: 'specifications', label: 'Specifications' },
+            { id: 'overview', label: 'Overview', visible: true },
+            { id: 'outcomes', label: 'Outcomes & Variance', visible: canReadOutcomes },
+            { id: 'downtime', label: 'Downtime Logs', visible: canReadDowntime },
+            { id: 'specifications', label: 'Specifications', visible: true },
             {
               id: 'maintenance',
               label:
                 activeBlockingHolds.length > 0
                   ? `Maintenance & Holds (${activeBlockingHolds.length} Hold)`
                   : 'Maintenance & Holds',
+              visible: true,
             },
-            { id: 'history', label: `Status History (${machine.statusHistory.length})` },
+            { id: 'history', label: `Status History (${machine.statusHistory.length})`, visible: true },
           ] as const
-        ).map((tab) => {
+        )
+          .filter((tab) => tab.visible)
+          .map((tab) => {
           const isSelected = activeTab === tab.id;
           return (
             <button
@@ -335,6 +432,8 @@ export function MachineWorkspacePage() {
       </div>
 
       {activeTab === 'overview' && <MachineOverviewSection machine={machine} />}
+      {activeTab === 'outcomes' && <MachineOutcomesSection machine={machine} />}
+      {activeTab === 'downtime' && <MachineDowntimeSection machine={machine} />}
       {activeTab === 'specifications' && (
         <MachineSpecificationsSection specifications={machine.specificationsJson} />
       )}
@@ -373,6 +472,30 @@ export function MachineWorkspacePage() {
         isPending={deactivateMachine.isPending}
         errorMessage={modalError}
         onSubmit={handleDeactivateSubmit}
+      />
+
+      <MachineReactivateModal
+        open={reactivateModalOpen}
+        onClose={() => {
+          setModalError(null);
+          setReactivateModalOpen(false);
+        }}
+        machine={machine}
+        isPending={reactivateMachine.isPending}
+        errorMessage={modalError}
+        onSubmit={handleReactivateSubmit}
+      />
+
+      <MachineRetireModal
+        open={retireModalOpen}
+        onClose={() => {
+          setModalError(null);
+          setRetireModalOpen(false);
+        }}
+        machine={machine}
+        isPending={retireMachine.isPending}
+        errorMessage={modalError}
+        onSubmit={handleRetireSubmit}
       />
 
       <CreateBreakdownModal

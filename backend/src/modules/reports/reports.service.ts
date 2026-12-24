@@ -381,6 +381,34 @@ function computeCategoryKpisFromSummary(
         buildKpi(KPI_DEFS.machineActiveCount, toNum(totals.active_machines)),
         buildKpi(
           {
+            key: 'available_machines_count',
+            label: 'Available Machines',
+            unit: 'count',
+            formula: "COUNT(machines.id) WHERE is_active = true AND status = 'IDLE'",
+            sourceTables: ['machines'],
+            dateBasis: 'Live machine status',
+            inclusionRule: 'Active machines currently in IDLE (Available) status',
+            exclusionRule: 'Running, Maintenance, Breakdown, Inactive, Retired excluded',
+            permissionRequired: 'machines.master.read',
+          },
+          toNum(totals.available_count),
+        ),
+        buildKpi(
+          {
+            key: 'running_machines_count',
+            label: 'Running Machines',
+            unit: 'count',
+            formula: "COUNT(machines.id) WHERE is_active = true AND status = 'RUNNING'",
+            sourceTables: ['machines'],
+            dateBasis: 'Live machine status',
+            inclusionRule: 'Active machines currently RUNNING',
+            exclusionRule: 'Non-running machines excluded',
+            permissionRequired: 'machines.master.read',
+          },
+          toNum(totals.running_count),
+        ),
+        buildKpi(
+          {
             key: 'breakdown_machines_count',
             label: 'Machines In Breakdown',
             unit: 'count',
@@ -488,6 +516,145 @@ function computeCategoryKpisFromSummary(
       }
       return kpis;
     }
+    case 'inventory': {
+      const kpis: ReportKpiMetric[] = [
+        buildKpi(
+          {
+            key: 'configured_items',
+            label: 'Configured Items',
+            unit: 'count',
+            formula: 'COUNT(inventory_item_configs.id) WHERE is_active = true',
+            sourceTables: ['inventory_item_configs'],
+            dateBasis: 'Live item registry',
+            inclusionRule: 'Active configured inventory items',
+            exclusionRule: 'Inactive items excluded',
+            permissionRequired: 'inventory.stock.read',
+          },
+          toNum(totals.configured_items),
+        ),
+        buildKpi(
+          {
+            key: 'available_qty',
+            label: 'Available Stock Qty',
+            unit: 'count',
+            formula: 'SUM(inventory_lots.available_qty)',
+            sourceTables: ['inventory_lots'],
+            dateBasis: 'Live lot balance',
+            inclusionRule: 'Unheld, unexpired accepted available stock',
+            exclusionRule: 'Reserved, quarantined, consumed, rejected excluded',
+            permissionRequired: 'inventory.stock.read',
+          },
+          toNum(totals.available_qty),
+        ),
+        buildKpi(
+          {
+            key: 'reserved_qty',
+            label: 'Reserved Stock Qty',
+            unit: 'count',
+            formula: 'SUM(inventory_lots.reserved_qty)',
+            sourceTables: ['inventory_lots'],
+            dateBasis: 'Live lot balance',
+            inclusionRule: 'Open lot allocations pinned to work/sales orders',
+            exclusionRule: 'Available and consumed stock excluded',
+            permissionRequired: 'inventory.stock.read',
+          },
+          toNum(totals.reserved_qty),
+        ),
+        buildKpi(
+          {
+            key: 'quarantined_qty',
+            label: 'Quarantined Stock Qty',
+            unit: 'count',
+            formula: 'SUM(inventory_lots.quarantined_qty)',
+            sourceTables: ['inventory_lots'],
+            dateBasis: 'Live lot balance',
+            inclusionRule: 'Pending QC, QC-held, and expiry-quarantined stock',
+            exclusionRule: 'Released available stock excluded',
+            permissionRequired: 'inventory.stock.read',
+          },
+          toNum(totals.quarantined_qty),
+        ),
+      ];
+      if (perms.isSuperAdmin || perms.permissionSet.has('inventory.valuation.read')) {
+        kpis.push(
+          buildKpi(
+            {
+              key: 'total_valuation_inr',
+              label: 'Total On-Hand FIFO Valuation',
+              unit: 'currency_inr',
+              formula: 'SUM((available_qty + reserved_qty + quarantined_qty) * unit_cost_inr)',
+              sourceTables: ['inventory_lots'],
+              dateBasis: 'Live FIFO lot cost',
+              inclusionRule: 'On-hand lots weighted by lot INR unit cost',
+              exclusionRule: 'Consumed and rejected stock excluded',
+              permissionRequired: 'inventory.valuation.read',
+            },
+            toNum(totals.total_valuation_inr),
+          ),
+        );
+      }
+      return kpis;
+    }
+    case 'production': {
+      return [
+        buildKpi(
+          {
+            key: 'active_work_orders',
+            label: 'Active Work Orders',
+            unit: 'count',
+            formula: "COUNT(production_work_orders.id) WHERE status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD')",
+            sourceTables: ['production_work_orders'],
+            dateBasis: 'production_work_orders.created_at',
+            inclusionRule: 'Released, in-progress, and on-hold work orders',
+            exclusionRule: 'Draft, completed, and cancelled work orders excluded',
+            permissionRequired: 'production.orders.read',
+          },
+          toNum(totals.active_work_orders),
+        ),
+        buildKpi(
+          {
+            key: 'completed_good_qty',
+            label: 'QC-Accepted Good Output',
+            unit: 'count',
+            formula: 'SUM(production_work_orders.completed_good_qty)',
+            sourceTables: ['production_work_orders'],
+            dateBasis: 'production_work_orders.created_at',
+            inclusionRule: 'Units approved through final Quality Control gate',
+            exclusionRule: 'Uninspected operator output, rework, and scrap excluded',
+            permissionRequired: 'production.orders.read',
+          },
+          toNum(totals.completed_good_qty),
+        ),
+        buildKpi(
+          {
+            key: 'awaiting_qc_operations',
+            label: 'Operations Awaiting QC',
+            unit: 'count',
+            formula: "COUNT(work_order_operations.id) WHERE status = 'AWAITING_QC'",
+            sourceTables: ['work_order_operations'],
+            dateBasis: 'Live operation gate status',
+            inclusionRule: 'Operations locked pending QC inspection disposition',
+            exclusionRule: 'Completed and locked upstream operations excluded',
+            permissionRequired: 'production.orders.read',
+          },
+          toNum(totals.awaiting_qc_operations),
+        ),
+        buildKpi(
+          {
+            key: 'production_scrap_qty',
+            label: 'Total Production Scrap Qty',
+            unit: 'count',
+            formula: 'SUM(production_work_orders.scrap_qty)',
+            sourceTables: ['production_work_orders'],
+            dateBasis: 'production_work_orders.created_at',
+            inclusionRule: 'Combined operator-logged scrap and QC-rejected scrap',
+            exclusionRule: 'Reworkable and accepted units excluded',
+            permissionRequired: 'production.orders.read',
+          },
+          toNum(totals.production_scrap_qty),
+        ),
+      ];
+    }
     case 'quality': {
       return [
         buildKpi(
@@ -573,6 +740,35 @@ function computeCategoryKpisFromSummary(
             permissionRequired: 'quality.inspections.read',
           },
           toNum(totals.open_ncrs_count),
+        ),
+        buildKpi(
+          {
+            key: 'overdue_capas_count',
+            label: 'Overdue CAPAs',
+            unit: 'count',
+            formula:
+              "COUNT(quality_capas.id) WHERE status IN ('OPEN', 'IN_PROGRESS', 'PENDING_VERIFICATION', 'INEFFECTIVE') AND target_date < CURRENT_ORG_DATE",
+            sourceTables: ['quality_capas'],
+            dateBasis: 'quality_capas.target_date in organization timezone',
+            inclusionRule: 'Unverified/open CAPAs whose target completion date has elapsed',
+            exclusionRule: 'Verified effective and closed CAPAs excluded',
+            permissionRequired: 'quality.inspections.read',
+          },
+          toNum(totals.overdue_capas_count),
+        ),
+        buildKpi(
+          {
+            key: 'operator_scrap_qty',
+            label: 'Operator Stage Scrap Qty',
+            unit: 'count',
+            formula: 'SUM(qc_production_phases.operator_rejected_qty)',
+            sourceTables: ['qc_production_phases'],
+            dateBasis: 'qc_production_phases.created_at',
+            inclusionRule: 'Scrap recorded directly by operators during shop-floor stage completion',
+            exclusionRule: 'QC gate disposition rejections excluded to avoid double counting',
+            permissionRequired: 'quality.inspections.read',
+          },
+          toNum(totals.operator_scrap_qty),
         ),
       ];
     }
@@ -769,6 +965,47 @@ export function createReportsService(repo: ReportsRepositoryContract = reportsRe
         });
       }
 
+      if (currentAgg.production && perms.canReadProduction) {
+        modules.push({
+          moduleKey: 'production',
+          title: 'Production & Shop Floor',
+          availabilityStatus: 'ACTIVE',
+          authorized: true,
+          missingReason: null,
+          kpis: [
+            buildKpi(
+              {
+                key: 'active_work_orders',
+                label: 'Active Work Orders',
+                unit: 'count',
+                formula: "COUNT(production_work_orders.id) WHERE status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD')",
+                sourceTables: ['production_work_orders'],
+                dateBasis: 'production_work_orders.created_at',
+                inclusionRule: 'Released, in-progress, and on-hold work orders',
+                exclusionRule: 'Draft, completed, and cancelled work orders excluded',
+                permissionRequired: 'production.orders.read',
+              },
+              toNum(currentAgg.production.active_work_orders),
+            ),
+            buildKpi(
+              {
+                key: 'completed_good_qty',
+                label: 'QC-Accepted Good Output',
+                unit: 'count',
+                formula: 'SUM(production_work_orders.completed_good_qty)',
+                sourceTables: ['production_work_orders'],
+                dateBasis: 'production_work_orders.created_at',
+                inclusionRule: 'Final-phase QC accepted units',
+                exclusionRule: 'Uninspected output and scrap excluded',
+                permissionRequired: 'production.orders.read',
+              },
+              toNum(currentAgg.production.completed_good_qty),
+            ),
+          ],
+          drillDownRoute: '/reports/category/production',
+        });
+      }
+
       if (currentAgg.quality && perms.canReadQuality) {
         modules.push({
           moduleKey: 'quality',
@@ -824,8 +1061,68 @@ export function createReportsService(repo: ReportsRepositoryContract = reportsRe
         });
       }
 
+      if (currentAgg.inventory && perms.canReadInventory) {
+        const invKpis: ReportKpiMetric[] = [
+          buildKpi(
+            {
+              key: 'available_qty',
+              label: 'Available Stock Qty',
+              unit: 'count',
+              formula: 'SUM(inventory_lots.available_qty)',
+              sourceTables: ['inventory_lots'],
+              dateBasis: 'Live lot balance',
+              inclusionRule: 'Unheld, unexpired accepted available stock',
+              exclusionRule: 'Reserved and quarantined stock excluded',
+              permissionRequired: 'inventory.stock.read',
+            },
+            toNum(currentAgg.inventory.available_qty),
+          ),
+          buildKpi(
+            {
+              key: 'quarantined_qty',
+              label: 'Quarantined Stock Qty',
+              unit: 'count',
+              formula: 'SUM(inventory_lots.quarantined_qty)',
+              sourceTables: ['inventory_lots'],
+              dateBasis: 'Live lot balance',
+              inclusionRule: 'Pending QC, QC-held, and expired lots',
+              exclusionRule: 'Available stock excluded',
+              permissionRequired: 'inventory.stock.read',
+            },
+            toNum(currentAgg.inventory.quarantined_qty),
+          ),
+        ];
+        if (perms.isSuperAdmin || perms.permissionSet.has('inventory.valuation.read')) {
+          invKpis.push(
+            buildKpi(
+              {
+                key: 'total_valuation_inr',
+                label: 'FIFO On-Hand Valuation (INR)',
+                unit: 'currency_inr',
+                formula: 'SUM((available + reserved + quarantined) * unit_cost_inr)',
+                sourceTables: ['inventory_lots'],
+                dateBasis: 'Live FIFO lot cost',
+                inclusionRule: 'Physical on-hand lots',
+                exclusionRule: 'Consumed and rejected stock excluded',
+                permissionRequired: 'inventory.valuation.read',
+              },
+              toNum(currentAgg.inventory.total_valuation_inr),
+            ),
+          );
+        }
+        modules.push({
+          moduleKey: 'inventory',
+          title: 'Inventory & FIFO Stores',
+          availabilityStatus: 'ACTIVE',
+          authorized: true,
+          missingReason: null,
+          kpis: invKpis,
+          drillDownRoute: '/reports/category/inventory',
+        });
+      }
+
       // Transparent status cards for documented ERP modules not yet built (for permitted users)
-      const pendingCategories: ReportCategoryKey[] = ['production', 'inventory', 'finance'];
+      const pendingCategories: ReportCategoryKey[] = ['finance'];
       for (const pendingKey of pendingCategories) {
         const catMeta = REPORT_CATEGORY_MAP.get(pendingKey);
         if (catMeta && canAccessCategory(perms, catMeta)) {
@@ -951,7 +1248,7 @@ export function createReportsService(repo: ReportsRepositoryContract = reportsRe
       const { perms, report } = await assertCanAccessReport(actor, reportKey);
 
       const [rowsResult, summary] = await Promise.all([
-        repo.queryReportRows(reportKey, filters),
+        repo.queryReportRows(reportKey, filters, undefined, perms),
         report.kpis.length > 0
           ? repo.getCategorySummaryData(report.category, perms, filters)
           : Promise.resolve(null),
@@ -1004,7 +1301,7 @@ export function createReportsService(repo: ReportsRepositoryContract = reportsRe
     ) {
       const { perms, report } = await assertCanExportReport(actor, reportKey);
       const [rowsResult, summary] = await Promise.all([
-        repo.queryReportRows(reportKey, filters, MAX_EXPORT_ROWS),
+        repo.queryReportRows(reportKey, filters, MAX_EXPORT_ROWS, perms),
         report.kpis.length > 0
           ? repo.getCategorySummaryData(report.category, perms, filters)
           : Promise.resolve(null),

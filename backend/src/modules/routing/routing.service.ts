@@ -1,6 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db, schema, withTransaction, type DatabaseTransaction } from '../../database/index.js';
-import type { FrozenRoutingOperationSnapshotItem } from '../../database/schema/routing.schema.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { auditLogService } from '../audit/auditLog.service.js';
 import {
@@ -12,7 +11,7 @@ import {
   documentRepository,
   getDefaultLocalStorageProvider,
 } from '../documents/index.js';
-import { qualityProductionBridgeService } from '../quality/qualityProductionBridge.service.js';
+import { createAuthoritativeWorkOrderTx } from '../production/production.service.js';
 import type { QcCheckpointType } from '../quality/quality.types.js';
 import { getOrganizationTodayIsoDate } from '../quality/qualityToleranceEngine.js';
 import { routingRepository } from './routing.repository.js';
@@ -159,11 +158,63 @@ async function validateAndPersistOperationResources(
   }
 }
 
+async function assertBomRevisionMatchesPart(
+  tx: DatabaseTransaction,
+  bomRevisionId: string,
+  partId: string,
+  expectedBomId?: string | null,
+) {
+  const [bRev] = await tx
+    .select({
+      id: bomRevisions.id,
+      bomId: bomRevisions.bomId,
+      parentPartId: bomHeaders.parentPartId,
+    })
+    .from(bomRevisions)
+    .innerJoin(bomHeaders, eq(bomRevisions.bomId, bomHeaders.id))
+    .where(eq(bomRevisions.id, bomRevisionId))
+    .limit(1);
+  if (!bRev) throw ApiError.notFound('BOM revision not found');
+  if (bRev.parentPartId !== partId) {
+    throw ApiError.badRequest('BOM revision belongs to a different part');
+  }
+  if (expectedBomId && bRev.bomId !== expectedBomId) {
+    throw ApiError.badRequest('BOM revision does not belong to selected BOM header');
+  }
+}
+
+async function assertRevisionActiveOpsRequireQc(
+  tx: DatabaseTransaction,
+  routingRevisionId: string,
+  actionLabel: string,
+) {
+  const nonQcActiveOps = await tx
+    .select({ operationCode: routingOperations.operationCode })
+    .from(routingOperations)
+    .where(
+      and(
+        eq(routingOperations.routingRevisionId, routingRevisionId),
+        eq(routingOperations.isActive, true),
+        eq(routingOperations.isQcRequired, false),
+      ),
+    );
+  if (nonQcActiveOps.length > 0) {
+    throw ApiError.conflict(
+      `Operation ${nonQcActiveOps[0].operationCode} does not have mandatory QC enabled and cannot be ${actionLabel}; clone into a new draft revision or enable QC verification first`,
+    );
+  }
+}
+
 async function validateOperationMasterReferences(
   orgId: string,
   op: RoutingOperationInput,
   tx: DatabaseTransaction,
 ) {
+  if (op.isQcRequired === false) {
+    throw ApiError.badRequest(
+      `Operation ${op.operationCode.trim().toUpperCase()} requires mandatory Quality Control verification before releasing the next phase`,
+    );
+  }
   if (op.machineCategoryId) {
     const [cat] = await tx
       .select({ id: machineCategories.id, isActive: machineCategories.isActive })
@@ -280,15 +331,7 @@ export function createRoutingService() {
           }
         }
         if (input.bomRevisionId) {
-          const [bRev] = await tx
-            .select()
-            .from(bomRevisions)
-            .where(eq(bomRevisions.id, input.bomRevisionId))
-            .limit(1);
-          if (!bRev) throw ApiError.notFound('BOM revision not found');
-          if (input.bomId && bRev.bomId !== input.bomId) {
-            throw ApiError.badRequest('BOM revision does not belong to selected BOM header');
-          }
+          await assertBomRevisionMatchesPart(tx, input.bomRevisionId, part.id, input.bomId);
         }
 
         const routingCode = input.routingCode
@@ -335,6 +378,7 @@ export function createRoutingService() {
 
         const opsInput = input.operations ?? [];
         const seqSet = new Set<number>();
+        const activeSeqSet = new Set<number>();
         const codeSet = new Set<string>();
         for (const op of opsInput) {
           const normCode = op.operationCode.trim().toUpperCase();
@@ -345,14 +389,22 @@ export function createRoutingService() {
             throw ApiError.badRequest(`Duplicate operationCode ${normCode}`);
           }
           seqSet.add(op.operationSequence);
+          if (op.isActive ?? true) {
+            activeSeqSet.add(op.operationSequence);
+          }
           codeSet.add(normCode);
+        }
+
+        for (const op of opsInput) {
+          const normCode = op.operationCode.trim().toUpperCase();
           if (
             op.dependsOnOperationSequence !== null &&
             op.dependsOnOperationSequence !== undefined &&
-            !seqSet.has(op.dependsOnOperationSequence)
+            (op.dependsOnOperationSequence >= op.operationSequence ||
+              !activeSeqSet.has(op.dependsOnOperationSequence))
           ) {
             throw ApiError.badRequest(
-              `Operation ${normCode} depends on sequence ${op.dependsOnOperationSequence}, which does not precede it`,
+              `Operation ${normCode} depends on sequence ${op.dependsOnOperationSequence}, which does not precede it or is inactive`,
             );
           }
 
@@ -375,7 +427,7 @@ export function createRoutingService() {
               expectedOutputQty: (op.expectedOutputQty ?? 1).toFixed(3),
               inputOutputRatio: (op.inputOutputRatio ?? 1).toFixed(4),
               dependsOnOperationSequence: op.dependsOnOperationSequence ?? null,
-              isQcRequired: op.isQcRequired ?? true,
+              isQcRequired: true,
               checkpointType: (op.checkpointType ?? 'IN_PROCESS_PHASE') as QcCheckpointType,
               qualityGateId: op.qualityGateId ?? null,
               inspectionPlanId: op.inspectionPlanId ?? null,
@@ -519,6 +571,10 @@ export function createRoutingService() {
         const header = await routingRepository.findRoutingHeaderById(org.id, routingId, true, tx);
         if (!header) throw ApiError.notFound('Manufacturing routing not found');
 
+        if (input.bomRevisionId) {
+          await assertBomRevisionMatchesPart(tx, input.bomRevisionId, header.partId, header.bomId);
+        }
+
         const existingRevs = await tx
           .select()
           .from(routingRevisions)
@@ -575,7 +631,7 @@ export function createRoutingService() {
                 expectedOutputQty: op.expectedOutputQty,
                 inputOutputRatio: op.inputOutputRatio,
                 dependsOnOperationSequence: op.dependsOnOperationSequence,
-                isQcRequired: op.isQcRequired,
+                isQcRequired: true,
                 checkpointType: op.checkpointType,
                 qualityGateId: op.qualityGateId,
                 inspectionPlanId: op.inspectionPlanId,
@@ -656,6 +712,9 @@ export function createRoutingService() {
     ) {
       return withTransaction(async (tx) => {
         const org = await routingRepository.resolveOrganizationScope(actor.organizationId, tx);
+        const header = await routingRepository.findRoutingHeaderById(org.id, routingId, true, tx);
+        if (!header) throw ApiError.notFound('Manufacturing routing not found');
+
         const rev = await routingRepository.findRoutingRevisionById(
           org.id,
           routingId,
@@ -668,12 +727,24 @@ export function createRoutingService() {
           throw ApiError.conflict(`Cannot modify routing revision in status ${rev.status}`);
         }
 
+        if (input.bomRevisionId) {
+          await assertBomRevisionMatchesPart(tx, input.bomRevisionId, header.partId, header.bomId);
+        }
+
+        const nextEffectiveFrom =
+          input.effectiveFrom === undefined ? rev.effectiveFrom : input.effectiveFrom;
+        const nextEffectiveTo =
+          input.effectiveTo === undefined ? rev.effectiveTo : input.effectiveTo;
+        if (nextEffectiveFrom && nextEffectiveTo && nextEffectiveTo < nextEffectiveFrom) {
+          throw ApiError.badRequest('effectiveTo cannot precede effectiveFrom');
+        }
+
         const [updated] = await tx
           .update(routingRevisions)
           .set({
             bomRevisionId: input.bomRevisionId === undefined ? rev.bomRevisionId : input.bomRevisionId,
-            effectiveFrom: input.effectiveFrom === undefined ? rev.effectiveFrom : input.effectiveFrom,
-            effectiveTo: input.effectiveTo === undefined ? rev.effectiveTo : input.effectiveTo,
+            effectiveFrom: nextEffectiveFrom,
+            effectiveTo: nextEffectiveTo,
             notes: input.notes === undefined ? rev.notes : input.notes,
             changeSummary:
               input.changeSummary === undefined ? rev.changeSummary : input.changeSummary,
@@ -682,6 +753,25 @@ export function createRoutingService() {
           })
           .where(eq(routingRevisions.id, rev.id))
           .returning();
+
+        await auditLogService.record(
+          {
+            actorUserId: actor.userId,
+            action: 'ROUTING_REVISION_UPDATED',
+            module: 'routing',
+            entityType: 'routing_revision',
+            entityId: updated.id,
+            updatedValues: {
+              revisionNumber: updated.revisionNumber,
+              bomRevisionId: updated.bomRevisionId,
+              effectiveFrom: updated.effectiveFrom,
+              effectiveTo: updated.effectiveTo,
+            },
+            ipAddress: actor.ipAddress,
+            userAgent: actor.userAgent,
+          },
+          tx,
+        );
 
         return updated;
       });
@@ -722,6 +812,7 @@ export function createRoutingService() {
             );
           }
         }
+        await assertRevisionActiveOpsRequireQc(tx, rev.id, 'submitted');
 
         const now = new Date();
         const [submitted] = await tx
@@ -835,6 +926,7 @@ export function createRoutingService() {
         if (rev.submittedBy && rev.submittedBy === actor.userId && !isActorSuperAdmin(actor)) {
           throw ApiError.forbidden('Submitter cannot self-approve their own routing revision');
         }
+        await assertRevisionActiveOpsRequireQc(tx, rev.id, 'approved');
 
         const now = new Date();
         const activate = input.activateImmediately ?? true;
@@ -920,6 +1012,7 @@ export function createRoutingService() {
             `Only APPROVED or INACTIVE revisions can be activated (current: ${rev.status})`,
           );
         }
+        await assertRevisionActiveOpsRequireQc(tx, rev.id, 'activated');
 
         const now = new Date();
         await tx
@@ -1145,7 +1238,7 @@ export function createRoutingService() {
             expectedOutputQty: (input.expectedOutputQty ?? 1).toFixed(3),
             inputOutputRatio: (input.inputOutputRatio ?? 1).toFixed(4),
             dependsOnOperationSequence: input.dependsOnOperationSequence ?? null,
-            isQcRequired: input.isQcRequired ?? true,
+            isQcRequired: true,
             checkpointType: (input.checkpointType ?? 'IN_PROCESS_PHASE') as QcCheckpointType,
             qualityGateId: input.qualityGateId ?? null,
             inspectionPlanId: input.inspectionPlanId ?? null,
@@ -1230,6 +1323,27 @@ export function createRoutingService() {
 
         await validateOperationMasterReferences(org.id, input, tx);
 
+        if (
+          input.operationSequence !== existingOp.operationSequence ||
+          input.isActive === false
+        ) {
+          const dependents = await tx
+            .select({ code: routingOperations.operationCode })
+            .from(routingOperations)
+            .where(
+              and(
+                eq(routingOperations.routingRevisionId, rev.id),
+                eq(routingOperations.dependsOnOperationSequence, existingOp.operationSequence),
+              ),
+            )
+            .limit(1);
+          if (dependents.length > 0) {
+            throw ApiError.conflict(
+              `Operation ${existingOp.operationCode} is referenced as a dependency by ${dependents[0].code}; use reorder or update dependent operations first`,
+            );
+          }
+        }
+
         if (input.dependsOnOperationSequence !== null && input.dependsOnOperationSequence !== undefined) {
           const [dep] = await tx
             .select()
@@ -1264,7 +1378,7 @@ export function createRoutingService() {
             expectedOutputQty: (input.expectedOutputQty ?? 1).toFixed(3),
             inputOutputRatio: (input.inputOutputRatio ?? 1).toFixed(4),
             dependsOnOperationSequence: input.dependsOnOperationSequence ?? null,
-            isQcRequired: input.isQcRequired ?? true,
+            isQcRequired: true,
             checkpointType: (input.checkpointType ?? 'IN_PROCESS_PHASE') as QcCheckpointType,
             qualityGateId: input.qualityGateId ?? null,
             inspectionPlanId: input.inspectionPlanId ?? null,
@@ -1408,12 +1522,16 @@ export function createRoutingService() {
           throw ApiError.conflict(`Cannot reorder operations when revision status is ${rev.status}`);
         }
 
-        const seqSet = new Set<number>();
+        const seenIds = new Set<string>();
+        const patchById = new Map<
+          string,
+          { operationSequence: number; dependsOnOperationSequence: number | null }
+        >();
         for (const it of items) {
-          if (seqSet.has(it.operationSequence)) {
-            throw ApiError.badRequest(`Duplicate target operationSequence ${it.operationSequence}`);
+          if (seenIds.has(it.operationId)) {
+            throw ApiError.badRequest(`Duplicate operationId ${it.operationId} in reorder request`);
           }
-          seqSet.add(it.operationSequence);
+          seenIds.add(it.operationId);
           if (
             it.dependsOnOperationSequence !== null &&
             it.dependsOnOperationSequence !== undefined &&
@@ -1421,21 +1539,57 @@ export function createRoutingService() {
           ) {
             throw ApiError.badRequest('Dependency sequence must precede reordered operationSequence');
           }
+          patchById.set(it.operationId, {
+            operationSequence: it.operationSequence,
+            dependsOnOperationSequence:
+              it.dependsOnOperationSequence === undefined ? null : it.dependsOnOperationSequence,
+          });
         }
 
-        const opIds = items.map((i) => i.operationId);
-        const existingOps = await tx
+        const allRevisionOps = await tx
           .select()
           .from(routingOperations)
-          .where(
-            and(
-              eq(routingOperations.routingRevisionId, rev.id),
-              inArray(routingOperations.id, opIds),
-            ),
-          )
+          .where(eq(routingOperations.routingRevisionId, rev.id))
           .for('update');
-        if (existingOps.length !== items.length) {
-          throw ApiError.badRequest('One or more operationIds do not belong to this routing revision');
+        const allOpsById = new Map(allRevisionOps.map((o) => [o.id, o]));
+        for (const opId of seenIds) {
+          if (!allOpsById.has(opId)) {
+            throw ApiError.badRequest('One or more operationIds do not belong to this routing revision');
+          }
+        }
+
+        // Validate full post-reorder sequence uniqueness and dependency integrity across ALL operations in the revision
+        const resultingOps = allRevisionOps.map((op) => {
+          const patch = patchById.get(op.id);
+          return {
+            id: op.id,
+            operationCode: op.operationCode,
+            isActive: op.isActive,
+            operationSequence: patch ? patch.operationSequence : op.operationSequence,
+            dependsOnOperationSequence: patch
+              ? patch.dependsOnOperationSequence
+              : op.dependsOnOperationSequence,
+          };
+        });
+
+        const fullSeqToOp = new Map<number, (typeof resultingOps)[number]>();
+        for (const rop of resultingOps) {
+          if (fullSeqToOp.has(rop.operationSequence)) {
+            throw ApiError.badRequest(
+              `Duplicate resulting operationSequence ${rop.operationSequence} in revision`,
+            );
+          }
+          fullSeqToOp.set(rop.operationSequence, rop);
+        }
+        for (const rop of resultingOps) {
+          if (rop.dependsOnOperationSequence !== null) {
+            const targetDep = fullSeqToOp.get(rop.dependsOnOperationSequence);
+            if (!targetDep || !targetDep.isActive || targetDep.operationSequence >= rop.operationSequence) {
+              throw ApiError.badRequest(
+                `Operation ${rop.operationCode} depends on sequence ${rop.dependsOnOperationSequence}, which is missing, inactive, or does not precede ${rop.operationSequence}`,
+              );
+            }
+          }
         }
 
         // Shift safely by +1,000,000 temporarily to avoid partial-step unique sequence collision
@@ -1511,7 +1665,9 @@ export function createRoutingService() {
           .from(documents)
           .where(eq(documents.id, input.documentId))
           .limit(1);
-        if (!doc) throw ApiError.notFound('Referenced document not found');
+        if (!doc || !doc.isActive || doc.deletedAt !== null) {
+          throw ApiError.notFound('Referenced document not found');
+        }
 
         if (input.routingOperationId) {
           const [op] = await tx
@@ -1550,6 +1706,25 @@ export function createRoutingService() {
           })
           .returning();
 
+        await auditLogService.record(
+          {
+            actorUserId: actor.userId,
+            action: 'ROUTING_DOCUMENT_ATTACHED',
+            module: 'routing',
+            entityType: 'routing_operation_document',
+            entityId: attached.id,
+            updatedValues: {
+              routingRevisionId: rev.id,
+              routingOperationId: attached.routingOperationId,
+              documentId: attached.documentId,
+              documentRole: attached.documentRole,
+            },
+            ipAddress: actor.ipAddress,
+            userAgent: actor.userAgent,
+          },
+          tx,
+        );
+
         return attached;
       });
     },
@@ -1584,6 +1759,25 @@ export function createRoutingService() {
           )
           .returning();
         if (!deleted) throw ApiError.notFound('Routing document attachment not found');
+
+        await auditLogService.record(
+          {
+            actorUserId: actor.userId,
+            action: 'ROUTING_DOCUMENT_DETACHED',
+            module: 'routing',
+            entityType: 'routing_operation_document',
+            entityId: deleted.id,
+            previousValues: {
+              routingRevisionId: deleted.routingRevisionId,
+              documentId: deleted.documentId,
+              documentRole: deleted.documentRole,
+            },
+            ipAddress: actor.ipAddress,
+            userAgent: actor.userAgent,
+          },
+          tx,
+        );
+
         return { deletedDocumentLinkId: deleted.id };
       });
     },
@@ -1750,131 +1944,45 @@ export function createRoutingService() {
         throw ApiError.conflict('Cannot instantiate production work order from a routing with zero active operations');
       }
 
-      // Normalize sequence numbers into strictly ascending phaseNumber >= 10 compatible with Module 18 CHECK
-      const hasSubTenSeq = activeOps.some((o) => o.operationSequence < 10);
-      const snapshotOps: FrozenRoutingOperationSnapshotItem[] = [];
-      const phasesInput = [];
-
-      for (let i = 0; i < activeOps.length; i += 1) {
-        const op = activeOps[i];
-        const explicitOverride = input.machineAssignments?.[op.id];
-        let chosenMachineId: string | null = null;
-        if (explicitOverride) {
-          if (
-            op.eligibleMachines.length > 0 &&
-            !op.eligibleMachines.some((m) => m.machineId === explicitOverride)
-          ) {
-            throw ApiError.conflict(
-              `Machine ${explicitOverride} is not eligible for operation ${op.operationCode}`,
+      if (input.machineAssignments) {
+        const activeOpIdSet = new Set(activeOps.map((o) => o.id));
+        for (const opIdKey of Object.keys(input.machineAssignments)) {
+          if (!activeOpIdSet.has(opIdKey)) {
+            throw ApiError.badRequest(
+              `machineAssignments key ${opIdKey} does not match an active operation in revision ${rev.revisionNumber}`,
             );
           }
-          chosenMachineId = explicitOverride;
-        } else {
-          const preferred = op.eligibleMachines.find((m) => m.isPreferred);
-          chosenMachineId = preferred?.machineId ?? op.eligibleMachines[0]?.machineId ?? null;
         }
-
-        const phaseNumber = hasSubTenSeq ? (i + 1) * 10 : op.operationSequence;
-
-        phasesInput.push({
-          phaseNumber,
-          phaseCode: op.operationCode,
-          phaseName: op.operationName,
-          machineId: chosenMachineId,
-          qualityGateId: op.isQcRequired ? op.qualityGateId : null,
-          checkpointType: op.checkpointType as QcCheckpointType,
-          isQcRequired: op.isQcRequired,
-          isFinalPhase: i === activeOps.length - 1,
-          authoritativeRoutingOperationId: op.id,
-          stages: [
-            {
-              stageOrder: 1,
-              stageCode: `${op.operationCode}-STG1`,
-              stageName: op.operationName,
-              isFinalStage: true,
-              machineId: chosenMachineId,
-            },
-          ],
-        });
-
-        snapshotOps.push({
-          routingOperationId: op.id,
-          operationSequence: op.operationSequence,
-          operationCode: op.operationCode,
-          operationName: op.operationName,
-          workInstructions: op.workInstructions,
-          machineCategoryId: op.machineCategoryId,
-          machineCategoryCode: op.machineCategoryCode,
-          machineCategoryName: op.machineCategoryName,
-          eligibleMachineIds: op.eligibleMachines.map((m) => m.machineId),
-          eligibleMachineCodes: op.eligibleMachines.map((m) => m.machineCode),
-          setupTime: op.setupTime,
-          cycleTime: op.cycleTime,
-          timeUnit: op.timeUnit,
-          expectedOutputBasis: op.expectedOutputBasis,
-          expectedOutputQty: op.expectedOutputQty,
-          inputOutputRatio: op.inputOutputRatio,
-          dependsOnOperationSequence: op.dependsOnOperationSequence,
-          isQcRequired: op.isQcRequired,
-          checkpointType: op.checkpointType,
-          qualityGateId: op.qualityGateId,
-          inspectionPlanId: op.inspectionPlanId,
-          requiredSkills: op.requiredSkills.map((s) => ({
-            skillId: s.skillId,
-            skillCode: s.skillCode,
-            skillName: s.skillName,
-            minimumLevelId: s.minimumLevelId,
-            isMandatory: s.isMandatory,
-          })),
-          documentIds: op.documents.map((d) => d.documentId),
-          operationNotes: op.operationNotes,
-        });
       }
 
-      // Create Module 18 QC-governed Production Work Order
-      const createdBridge = await qualityProductionBridgeService.createWorkOrder(
-        {
-          userId: actor.userId,
-          organizationId: org.id,
-          ipAddress: actor.ipAddress,
-          userAgent: actor.userAgent,
-          authenticatedUser: actor.authenticatedUser,
-        },
-        {
-          sourceType: 'MANUFACTURING',
-          salesOrderId: input.salesOrderId ?? null,
-          partId: detail.routing.partId,
-          partNumberSnapshot: detail.routing.partNumber,
-          partDescriptionSnapshot: detail.routing.partDescription,
-          lotNumber: input.lotNumber ?? null,
-          uom: detail.routing.partUom,
-          plannedQty: input.plannedQty,
-          authoritativeRoutingId: detail.routing.id,
-          notes:
-            input.notes ??
-            `Instantiated from Routing ${detail.routing.routingCode} Rev ${rev.revisionNumber}`,
-          phases: phasesInput,
-        },
-      );
-
-      // Persist immutable frozen routing snapshot linked 1-to-1 with created Work Order
-      const [snapshot] = await withTransaction(async (tx) => {
-        const [snapRow] = await tx
-          .insert(routingProductionSnapshots)
-          .values({
+      // Delegate atomically to Module 11 Authoritative Work Order creator so Module 8, 11 & 18 share one record
+      const result = await withTransaction(async (tx) => {
+        const created = await createAuthoritativeWorkOrderTx(
+          tx,
+          { id: org.id, name: org.name, timezone: org.timezone },
+          {
+            userId: actor.userId,
             organizationId: org.id,
-            workOrderId: createdBridge.workOrder.id,
-            routingId: detail.routing.id,
+            ipAddress: actor.ipAddress,
+            userAgent: actor.userAgent,
+            authenticatedUser: actor.authenticatedUser,
+          },
+          {
+            sourceType: input.salesOrderId ? 'SALES_ORDER' : 'STOCK_REPLENISHMENT',
+            salesOrderId: input.salesOrderId ?? null,
+            partId: header.partId,
+            routingId: header.id,
             routingRevisionId: rev.id,
-            partId: detail.routing.partId,
-            bomRevisionId: input.bomRevisionId ?? rev.bomRevisionId ?? null,
-            routingCodeSnapshot: detail.routing.routingCode,
-            routingNameSnapshot: detail.routing.routingName,
-            revisionNumberSnapshot: rev.revisionNumber,
-            frozenOperationsJson: snapshotOps,
-            capturedByUserId: actor.userId,
-          })
-          .returning();
+            bomRevisionId: resolvedBomRevId,
+            plannedQty: input.plannedQty,
+            lotNumber: input.lotNumber ?? null,
+            notes:
+              input.notes ??
+              `Instantiated from Routing ${detail.routing.routingCode} Rev ${rev.revisionNumber}`,
+            releaseImmediately: true,
+            machineAssignments: input.machineAssignments,
+          },
+        );
 
         await auditLogService.record(
           {
@@ -1882,13 +1990,14 @@ export function createRoutingService() {
             action: 'ROUTING_PRODUCTION_SNAPSHOT_CAPTURED',
             module: 'routing',
             entityType: 'routing_production_snapshot',
-            entityId: snapRow.id,
+            entityId: created.routingSnapshot.id,
             updatedValues: {
-              workOrderNumber: createdBridge.workOrder.workOrderNumber,
+              workOrderNumber: created.qcWorkOrder.workOrderNumber,
+              authoritativeWorkOrderId: created.authoritativeWorkOrder.id,
               routingCode: detail.routing.routingCode,
               revisionNumber: rev.revisionNumber,
               plannedQty: input.plannedQty,
-              operationCount: snapshotOps.length,
+              operationCount: created.qcPhases.length,
             },
             ipAddress: actor.ipAddress,
             userAgent: actor.userAgent,
@@ -1896,13 +2005,15 @@ export function createRoutingService() {
           tx,
         );
 
-        return [snapRow];
+        return {
+          workOrder: created.qcWorkOrder,
+          phases: created.qcPhases,
+          routingSnapshot: created.routingSnapshot,
+          authoritativeWorkOrder: created.authoritativeWorkOrder,
+        };
       });
 
-      return {
-        ...createdBridge,
-        routingSnapshot: snapshot,
-      };
+      return result;
     },
   };
 }

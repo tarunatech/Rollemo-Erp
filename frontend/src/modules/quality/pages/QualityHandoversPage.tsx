@@ -44,6 +44,24 @@ export function QualityHandoversPage() {
     >
   >({});
 
+  const [stageCompletionTarget, setStageCompletionTarget] = useState<{
+    workOrderId: string;
+    workOrderNumber: string;
+    phaseId: string;
+    phaseNumber: number;
+    phaseName: string;
+    stageId: string;
+    stageCode: string;
+    stageName: string;
+    stageInputQty: number;
+    uom: string;
+    isFinalStage: boolean;
+  } | null>(null);
+  const [stageGoodQty, setStageGoodQty] = useState('');
+  const [stageScrapQty, setStageScrapQty] = useState('');
+  const [stageNotes, setStageNotes] = useState('');
+  const [stageModalError, setStageModalError] = useState<string | null>(null);
+
   const handoversQuery = useQualityHandoversQuery({ page: 1, limit: 25 });
   const workOrdersQuery = useQualityWorkOrdersQuery({ page: 1, limit: 25 });
   const gatesQuery = useQualityGatesQuery({ page: 1, limit: 50 });
@@ -107,6 +125,64 @@ export function QualityHandoversPage() {
       setShowCreateWo(false);
     } catch (err) {
       setActionError((err as Error).message || 'Unable to create routed Work Order');
+    }
+  }
+
+  async function handleCompleteStageSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!stageCompletionTarget) return;
+    setStageModalError(null);
+    setActionError(null);
+
+    if (stageGoodQty.trim() === '' || stageScrapQty.trim() === '') {
+      setStageModalError('Enter explicit values for both Actual Good Qty and Operator Scrap Qty.');
+      return;
+    }
+
+    const goodNum = Number(stageGoodQty);
+    const scrapNum = Number(stageScrapQty);
+    if (!Number.isFinite(goodNum) || !Number.isFinite(scrapNum) || goodNum < 0 || scrapNum < 0) {
+      setStageModalError('Quantities must be non-negative valid numbers.');
+      return;
+    }
+
+    const discreteUoms = ['NOS', 'PCS', 'EA', 'UNIT', 'UNITS'];
+    if (discreteUoms.includes(stageCompletionTarget.uom.toUpperCase())) {
+      if (!Number.isInteger(goodNum) || !Number.isInteger(scrapNum)) {
+        setStageModalError(
+          `Unit ${stageCompletionTarget.uom} requires whole integer piece quantities (no fractional decimals).`,
+        );
+        return;
+      }
+    }
+
+    if (goodNum + scrapNum <= 0) {
+      setStageModalError('Enter good output or scrap quantity greater than 0.');
+      return;
+    }
+
+    if (goodNum + scrapNum > stageCompletionTarget.stageInputQty + 0.0005) {
+      setStageModalError(
+        `Good output (${goodNum}) + operator scrap (${scrapNum}) cannot exceed stage input (${stageCompletionTarget.stageInputQty} ${stageCompletionTarget.uom}).`,
+      );
+      return;
+    }
+
+    try {
+      await mutations.completeStage.mutateAsync({
+        workOrderId: stageCompletionTarget.workOrderId,
+        phaseId: stageCompletionTarget.phaseId,
+        stageId: stageCompletionTarget.stageId,
+        outputGoodQty: goodNum,
+        operatorScrapQty: scrapNum,
+        notes: stageNotes.trim() || null,
+      });
+      setStageCompletionTarget(null);
+      setStageGoodQty('');
+      setStageScrapQty('');
+      setStageNotes('');
+    } catch (err) {
+      setStageModalError((err as Error).message || 'Failed to complete stage');
     }
   }
 
@@ -235,9 +311,10 @@ export function QualityHandoversPage() {
                         </p>
                         <p className="text-[11px] text-[#5C5F66]">
                           Eligible Input: <strong>{ph.eligibleInputQty}</strong> • QC Released:{' '}
-                          <strong className="text-emerald-700">{ph.qcReleasedQty}</strong> • Held:{' '}
+                          <strong className="text-emerald-700">{ph.qcReleasedQty}</strong> • Op Scrap:{' '}
+                          <strong className="text-rose-700">{ph.operatorRejectedQty}</strong> • Held:{' '}
                           <strong className="text-amber-700">{ph.qcHeldQty ?? '0.000'}</strong> • Rework:{' '}
-                          <strong className="text-amber-700">{ph.qcReworkQty}</strong> • Scrap:{' '}
+                          <strong className="text-amber-700">{ph.qcReworkQty}</strong> • QC Scrap:{' '}
                           <strong className="text-rose-700">{ph.qcScrapQty}</strong>
                         </p>
                       </div>
@@ -264,7 +341,14 @@ export function QualityHandoversPage() {
                     )}
 
                     <div className="space-y-2">
-                      {ph.stages.map((st) => (
+                      {ph.stages.map((st, stIdx) => {
+                        const stageInputQty =
+                          Number(st.inputQty) > 0
+                            ? Number(st.inputQty)
+                            : stIdx === 0
+                              ? Number(ph.eligibleInputQty)
+                              : Number(ph.stages[stIdx - 1]?.outputGoodQty ?? 0);
+                        return (
                         <div
                           key={st.id}
                           className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#E5E2DA] bg-white px-3 py-2 text-xs"
@@ -278,6 +362,11 @@ export function QualityHandoversPage() {
                                 FINAL STAGE → TRIGGERS QC
                               </span>
                             )}
+                            {st.status === 'COMPLETED' && (
+                              <span className="block text-[11px] text-[#5C5F66] font-mono">
+                                Good: {st.outputGoodQty} • Op Scrap: {st.operatorScrapQty}
+                              </span>
+                            )}
                           </div>
                           <div className="flex items-center gap-2">
                             <QualityStatusBadge status={st.status} />
@@ -286,6 +375,7 @@ export function QualityHandoversPage() {
                                 size="sm"
                                 variant="secondary"
                                 leftIcon={<Play className="h-3 w-3" />}
+                                disabled={mutations.startStage.isPending}
                                 onClick={async () => {
                                   setActionError(null);
                                   try {
@@ -307,27 +397,34 @@ export function QualityHandoversPage() {
                                 size="sm"
                                 variant="primary"
                                 leftIcon={<CheckCircle2 className="h-3 w-3" />}
-                                onClick={async () => {
+                                onClick={() => {
                                   setActionError(null);
-                                  try {
-                                    await mutations.completeStage.mutateAsync({
-                                      workOrderId: woDetailQuery.data!.workOrder.id,
-                                      phaseId: ph.id,
-                                      stageId: st.id,
-                                      outputGoodQty: Number(ph.eligibleInputQty),
-                                      operatorScrapQty: 0,
-                                    });
-                                  } catch (err) {
-                                    setActionError((err as Error).message);
-                                  }
+                                  setStageModalError(null);
+                                  setStageGoodQty('');
+                                  setStageScrapQty('0');
+                                  setStageNotes('');
+                                  setStageCompletionTarget({
+                                    workOrderId: woDetailQuery.data!.workOrder.id,
+                                    workOrderNumber: woDetailQuery.data!.workOrder.workOrderNumber,
+                                    phaseId: ph.id,
+                                    phaseNumber: ph.phaseNumber,
+                                    phaseName: ph.phaseName,
+                                    stageId: st.id,
+                                    stageCode: st.stageCode,
+                                    stageName: st.stageName,
+                                    stageInputQty,
+                                    uom: woDetailQuery.data!.workOrder.uom,
+                                    isFinalStage: st.isFinalStage,
+                                  });
                                 }}
                               >
-                                Complete ({ph.eligibleInputQty})
+                                Complete Stage...
                               </Button>
                             )}
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     {ph.handover && (
@@ -488,6 +585,104 @@ export function QualityHandoversPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(stageCompletionTarget)}
+        onClose={() => {
+          if (!mutations.completeStage.isPending) {
+            setStageCompletionTarget(null);
+          }
+        }}
+        title={`Complete Stage — ${stageCompletionTarget?.stageName ?? ''}`}
+      >
+        {stageCompletionTarget && (
+          <form onSubmit={(e) => void handleCompleteStageSubmit(e)} className="space-y-4">
+            {stageModalError && (
+              <div className="rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                {stageModalError}
+              </div>
+            )}
+            <div className="rounded border border-[#E5E2DA] bg-[#FAF9F5] p-3 text-xs space-y-1">
+              <p className="font-bold text-[#1E1F22]">
+                {stageCompletionTarget.workOrderNumber} • Phase {stageCompletionTarget.phaseNumber}:{' '}
+                {stageCompletionTarget.phaseName}
+              </p>
+              <p className="text-[#5C5F66]">
+                Stage Input Eligible Qty:{' '}
+                <strong className="font-mono text-[#1E1F22]">
+                  {stageCompletionTarget.stageInputQty} {stageCompletionTarget.uom}
+                </strong>{' '}
+                • Remaining Unaccounted Qty:{' '}
+                <strong className="font-mono text-[#1E1F22]">
+                  {Math.max(
+                    0,
+                    stageCompletionTarget.stageInputQty -
+                      (Number.isFinite(Number(stageGoodQty)) && stageGoodQty !== '' ? Number(stageGoodQty) : 0) -
+                      (Number.isFinite(Number(stageScrapQty)) && stageScrapQty !== '' ? Number(stageScrapQty) : 0),
+                  ).toFixed(['NOS', 'PCS', 'EA', 'UNIT', 'UNITS'].includes(stageCompletionTarget.uom.toUpperCase()) ? 0 : 3)}{' '}
+                  {stageCompletionTarget.uom}
+                </strong>
+              </p>
+              {stageCompletionTarget.isFinalStage && (
+                <p className="text-[11px] font-medium text-[#8A6600]">
+                  Final stage of phase: good output triggers mandatory QC Handover; 0 good output locks phase as QC FAILED.
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label={`Actual Good Qty (${stageCompletionTarget.uom})`}
+                type="number"
+                min={0}
+                max={stageCompletionTarget.stageInputQty}
+                step={['NOS', 'PCS', 'EA', 'UNIT', 'UNITS'].includes(stageCompletionTarget.uom.toUpperCase()) ? '1' : '0.001'}
+                placeholder="Enter actual good qty"
+                value={stageGoodQty}
+                onChange={(e) => setStageGoodQty(e.target.value)}
+                required
+              />
+              <Input
+                label={`Operator Scrap Qty (${stageCompletionTarget.uom})`}
+                type="number"
+                min={0}
+                max={stageCompletionTarget.stageInputQty}
+                step={['NOS', 'PCS', 'EA', 'UNIT', 'UNITS'].includes(stageCompletionTarget.uom.toUpperCase()) ? '1' : '0.001'}
+                placeholder="Enter scrap qty"
+                value={stageScrapQty}
+                onChange={(e) => setStageScrapQty(e.target.value)}
+                required
+              />
+            </div>
+
+            <Input
+              label="Stage Completion Notes (Optional)"
+              placeholder="Shift observations, tool wear, scrap cause..."
+              value={stageNotes}
+              onChange={(e) => setStageNotes(e.target.value)}
+            />
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={mutations.completeStage.isPending}
+                onClick={() => setStageCompletionTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                isLoading={mutations.completeStage.isPending}
+                disabled={mutations.completeStage.isPending}
+              >
+                Confirm Stage Completion
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

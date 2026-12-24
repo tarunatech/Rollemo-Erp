@@ -447,3 +447,71 @@ export const LazyRoutingWorkspacePage = lazy(() =>
     default: m.RoutingWorkspacePage,
   })),
 );
+
+export const LazyProductionQueuePage = lazy(() =>
+  import('@/modules/production/pages/ProductionQueuePage').then((m) => ({
+    default: m.ProductionQueuePage,
+  })),
+);
+
+export const LazyProductionWorkspacePage = lazy(() =>
+  import('@/modules/production/pages/ProductionWorkspacePage').then((m) => ({
+    default: m.ProductionWorkspacePage,
+  })),
+);
+
+export const LazyInventoryDashboardPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryDashboardPage').then((m) => ({
+    default: m.InventoryDashboardPage,
+  })),
+);
+export const LazyInventoryItemsPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryItemsPage').then((m) => ({
+    default: m.InventoryItemsPage,
+  })),
+);
+export const LazyInventoryItemDetailPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryItemDetailPage').then((m) => ({
+    default: m.InventoryItemDetailPage,
+  })),
+);
+export const LazyInventoryLotsPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryLotsPage').then((m) => ({
+    default: m.InventoryLotsPage,
+  })),
+);
+export const LazyInventoryLotDetailPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryLotDetailPage').then((m) => ({
+    default: m.InventoryLotDetailPage,
+  })),
+);
+export const LazyInventoryReceiptsPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryReceiptsPage').then((m) => ({
+    default: m.InventoryReceiptsPage,
+  })),
+);
+export const LazyInventoryReservationsPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryReservationsPage').then((m) => ({
+    default: m.InventoryReservationsPage,
+  })),
+);
+export const LazyInventoryIssuesPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryIssuesPage').then((m) => ({
+    default: m.InventoryIssuesPage,
+  })),
+);
+export const LazyInventoryReturnsAdjustmentsPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryReturnsAdjustmentsPage').then((m) => ({
+    default: m.InventoryReturnsAdjustmentsPage,
+  })),
+);
+export const LazyInventoryLedgerPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryLedgerPage').then((m) => ({
+    default: m.InventoryLedgerPage,
+  })),
+);
+export const LazyInventoryReportsPage = lazy(() =>
+  import('@/modules/inventory/pages/InventoryReportsPage').then((m) => ({
+    default: m.InventoryReportsPage,
+  })),
+);

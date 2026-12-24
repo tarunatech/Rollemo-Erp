@@ -103,7 +103,12 @@ export async function resolveReportActorPermissions(
       'quality.ncr.read',
       'quality.dashboard.read',
     ]),
-    canReadInventory: hasAny(permissionSet, ['inventory.stock.read']),
+    canReadInventory: hasAny(permissionSet, [
+      'inventory.stock.read',
+      'inventory.items.read',
+      'inventory.lots.read',
+      'inventory.ledger.read',
+    ]),
     canReadFinance: hasAny(permissionSet, ['finance.invoices.read', 'finance.gst.read']),
   };
 }
@@ -153,11 +158,22 @@ export function canAccessSpecificReport(
       return perms.canReadEngineering;
     case 'engineering_routing_register':
       return perms.canReadRouting;
+    case 'production_work_order_register':
+    case 'production_shop_floor_entries':
+      return perms.canReadProduction;
     case 'machine_master_register':
+    case 'machine_availability':
       return perms.canReadMachines;
+    case 'machine_utilization':
+    case 'machine_production_output':
+    case 'machine_expected_vs_actual':
+      return perms.canReadMachines || perms.permissionSet.has('machines.outcomes.read');
+    case 'machine_downtime_analysis':
+      return perms.canReadMachines || perms.permissionSet.has('machines.downtime.read');
     case 'machine_maintenance_orders':
     case 'machine_pm_compliance':
-      return perms.canReadMaintenance;
+    case 'machine_breakdown_history':
+      return perms.canReadMaintenance || perms.canReadMachines;
     case 'quality_inspection_register':
       return (
         perms.permissionSet.has('quality.inspections.read') ||
@@ -182,6 +198,34 @@ export function canAccessSpecificReport(
       return perms.canReadRawMaterials;
     case 'procurement_parts_bom_coverage':
       return perms.canReadParts;
+    case 'inventory_fifo_valuation':
+      return (
+        (perms.canReadInventory ||
+          perms.permissionSet.has('inventory.items.read') ||
+          perms.permissionSet.has('inventory.lots.read')) &&
+        (perms.isSuperAdmin || perms.permissionSet.has('inventory.valuation.read'))
+      );
+    case 'inventory_stock_on_hand':
+    case 'inventory_stock_by_item':
+    case 'inventory_stock_by_lot':
+    case 'inventory_bucket_breakdown':
+    case 'inventory_movement_register':
+    case 'inventory_receipt_register':
+    case 'inventory_issue_register':
+    case 'inventory_reservation_register':
+    case 'inventory_production_consumption':
+    case 'inventory_production_returns':
+    case 'inventory_supplier_returns':
+    case 'inventory_adjustments_register':
+    case 'inventory_expiry_near_expiry':
+    case 'inventory_qc_quarantine_rejection':
+    case 'inventory_reversal_history':
+      return (
+        perms.canReadInventory ||
+        perms.permissionSet.has('inventory.items.read') ||
+        perms.permissionSet.has('inventory.lots.read') ||
+        perms.permissionSet.has('inventory.ledger.read')
+      );
     case 'people_shift_coverage':
       return perms.canReadShiftAssignments || perms.canReadShifts;
     case 'people_skill_matrix':

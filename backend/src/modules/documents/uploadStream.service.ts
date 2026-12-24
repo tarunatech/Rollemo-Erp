@@ -56,7 +56,21 @@ export async function receiveAndStoreMultipartUpload(
     }>((resolve, reject) => {
       let settled = false;
       let fileSeen = false;
-      let fileWritePromise: Promise<void> | null = null;
+      let activeFileStream:
+        | (NodeJS.ReadableStream & {
+            destroyed?: boolean;
+            unpipe: (destination?: NodeJS.WritableStream) => unknown;
+            destroy: (error?: Error) => unknown;
+          })
+        | null = null;
+      let resolveWriteFinish!: () => void;
+      let rejectWriteFinish!: (err: Error) => void;
+      const fileWritePromise = new Promise<void>((res, rej) => {
+        resolveWriteFinish = res;
+        rejectWriteFinish = rej;
+      });
+      // Guard against unhandled rejection when the stream is aborted/destroyed before busboy 'finish'.
+      fileWritePromise.catch(() => {});
       let fileSizeBytes = 0;
       let truncatedByLimit = false;
       const hash = crypto.createHash('sha256');
@@ -85,7 +99,12 @@ export async function receiveAndStoreMultipartUpload(
         flags: 'w',
         mode: 0o600,
       });
+      writeStream.once('finish', () => resolveWriteFinish());
       const writeClosedPromise = new Promise<void>((res) => {
+        if (writeStream.closed) {
+          res();
+          return;
+        }
         writeStream.once('close', () => res());
       });
 
@@ -95,8 +114,20 @@ export async function receiveAndStoreMultipartUpload(
         req.removeListener('aborted', onAborted);
         req.removeListener('close', onClose);
         req.unpipe(busboy);
-        writeStream.destroy();
-        busboy.destroy();
+        if (activeFileStream) {
+          activeFileStream.unpipe(writeStream);
+          if (!activeFileStream.destroyed) {
+            activeFileStream.destroy();
+          }
+          activeFileStream = null;
+        }
+        if (!busboy.destroyed) {
+          busboy.destroy();
+        }
+        if (!writeStream.destroyed) {
+          writeStream.destroy();
+        }
+        rejectWriteFinish(err);
         void writeClosedPromise.finally(() => reject(err));
       };
 
@@ -112,13 +143,18 @@ export async function receiveAndStoreMultipartUpload(
 
       req.once('aborted', onAborted);
       req.once('close', onClose);
-      req.once('error', (err) => failOnce(err));
+      req.on('error', (err) => {
+        if (settled) return;
+        failOnce(err);
+      });
 
-      writeStream.once('error', (err) => {
+      writeStream.on('error', (err) => {
+        if (settled) return;
         failOnce(err);
       });
 
       busboy.on('field', (fieldName, value, info) => {
+        if (settled) return;
         if (!allowedFieldSet || !allowedFieldSet.has(fieldName)) {
           failOnce(ApiError.badRequest(`Unexpected multipart field "${fieldName}"`));
           return;
@@ -143,22 +179,31 @@ export async function receiveAndStoreMultipartUpload(
       });
 
       busboy.on('file', (fieldName, fileStream, info) => {
+        if (settled) {
+          fileStream.on('error', () => {});
+          fileStream.destroy();
+          return;
+        }
         if (fieldName !== 'file') {
+          fileStream.on('error', () => {});
           fileStream.resume();
           failOnce(ApiError.badRequest(`Multipart file field must be named "file", got "${fieldName}"`));
           return;
         }
         if (fileSeen) {
+          fileStream.on('error', () => {});
           fileStream.resume();
           failOnce(ApiError.badRequest('Multiple files are not permitted'));
           return;
         }
 
         fileSeen = true;
+        activeFileStream = fileStream;
         rawFilename = info.filename || '';
         claimedMimeType = info.mimeType || null;
 
         fileStream.on('data', (chunk: Buffer) => {
+          if (settled) return;
           fileSizeBytes += chunk.length;
           hash.update(chunk);
         });
@@ -166,7 +211,7 @@ export async function receiveAndStoreMultipartUpload(
         fileStream.once('limit', () => {
           truncatedByLimit = true;
           fileStream.unpipe(writeStream);
-          fileStream.resume();
+          fileStream.destroy();
           failOnce(
             new ApiError(
               413,
@@ -176,17 +221,20 @@ export async function receiveAndStoreMultipartUpload(
           );
         });
 
-        fileStream.once('error', (err) => failOnce(err));
-
-        fileWritePromise = new Promise<void>((resolveWrite, rejectWrite) => {
-          writeStream.once('finish', () => resolveWrite());
-          writeStream.once('error', rejectWrite);
+        fileStream.on('error', (err) => {
+          if (settled) return;
+          failOnce(
+            err instanceof ApiError
+              ? err
+              : ApiError.badRequest(err instanceof Error ? err.message : 'Malformed multipart file stream'),
+          );
         });
 
         fileStream.pipe(writeStream);
       });
 
-      busboy.once('error', (err) => {
+      busboy.on('error', (err) => {
+        if (settled) return;
         failOnce(ApiError.badRequest(err instanceof Error ? err.message : 'Malformed multipart upload'));
       });
 
@@ -196,7 +244,7 @@ export async function receiveAndStoreMultipartUpload(
 
         if (settled) return;
         if (truncatedByLimit) return;
-        if (!fileSeen || !fileWritePromise) {
+        if (!fileSeen) {
           failOnce(ApiError.badRequest('Multipart field "file" is required'));
           return;
         }

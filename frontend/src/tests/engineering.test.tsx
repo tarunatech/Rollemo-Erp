@@ -1051,4 +1051,69 @@ describe('Engineering / DFM Frontend (Phase 2K)', () => {
       getSafeEngineeringErrorMessage(new NormalizedApiError(502, 'BAD_GATEWAY', 'Gateway')),
     ).toContain('server error occurred');
   });
+
+  it('enforces least-privilege DFM_ENGINEER vs QUALITY_HEAD UI controls on submitted and approved reviews', async () => {
+    const submittedReview: DfmReviewDetailRecord = {
+      ...baseReviewOne,
+      status: 'SUBMITTED_FOR_APPROVAL',
+      submittedBy: USER_ID,
+      submittedAt: '2026-03-04T08:00:00.000Z',
+    };
+    vi.spyOn(engineeringService, 'getItemContext').mockResolvedValue({
+      ...baseItemContext,
+      activeReview: submittedReview,
+      reviews: [submittedReview],
+    });
+    const costingSpy = vi
+      .spyOn(engineeringService, 'listRfqItemCostingSheets')
+      .mockResolvedValue([]);
+
+    // 1. DFM_ENGINEER permissions: cannot approve, reject, reopen, assign, or read costing
+    useAuthStore.getState().setAuthenticated({
+      ...makeAuthUser([
+        'dashboard.overview.read',
+        'rfqs.records.read',
+        'engineering.dfm.read',
+        'engineering.dfm.create',
+        'engineering.dfm.update',
+        'documents.files.read',
+        'documents.files.upload',
+      ]),
+      roles: [{ id: 'role-dfm-eng', code: 'DFM_ENGINEER', name: 'DFM Engineer' }],
+    });
+
+    renderWithRouter(
+      <Routes>
+        <Route path={ROUTES.ENGINEERING_ITEM_DETAIL} element={<EngineeringItemDetailPage />} />
+      </Routes>,
+      [ROUTES.engineeringItemDetail(ITEM_ID)],
+    );
+    await flush();
+
+    expect(costingSpy).not.toHaveBeenCalled();
+    expect(findButton(container, 'Approve DFM')).toBeUndefined();
+    expect(findButton(container, 'Reject DFM')).toBeUndefined();
+    expect(findButton(container, 'Reopen DFM')).toBeUndefined();
+    expect(findButton(container, 'Assign Engineer')).toBeUndefined();
+    expect(findButton(container, 'Reassign Engineer')).toBeUndefined();
+    expect(findButton(container, 'Open Costing')).toBeUndefined();
+
+    // 2. QUALITY_HEAD permissions: sees Approve DFM and Reject DFM without update controls
+    useAuthStore.getState().setAuthenticated({
+      ...makeAuthUser(['dashboard.overview.read', 'rfqs.records.read', 'engineering.dfm.read', 'engineering.dfm.approve'], OTHER_USER_ID),
+      roles: [{ id: 'role-qh', code: 'QUALITY_HEAD', name: 'Quality Head' }],
+    });
+
+    renderWithRouter(
+      <Routes>
+        <Route path={ROUTES.ENGINEERING_ITEM_DETAIL} element={<EngineeringItemDetailPage />} />
+      </Routes>,
+      [ROUTES.engineeringItemDetail(ITEM_ID)],
+    );
+    await flush();
+
+    expect(findButton(container, 'Approve DFM')).toBeTruthy();
+    expect(findButton(container, 'Reject DFM')).toBeTruthy();
+    expect(findButton(container, 'Submit for Approval')).toBeUndefined();
+  });
 });

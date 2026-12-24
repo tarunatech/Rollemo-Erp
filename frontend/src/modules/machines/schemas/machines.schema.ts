@@ -42,6 +42,39 @@ export const deactivateMachineFormSchema = z.object({
   reason: machineStatusReasonSchema,
 });
 
+export const reactivateMachineFormSchema = z.object({
+  reason: machineStatusReasonSchema,
+});
+
+export const retireMachineFormSchema = z.object({
+  reason: machineStatusReasonSchema,
+});
+
+export const createDowntimeFormSchema = z.object({
+  category: z.enum([
+    'BREAKDOWN',
+    'SETUP',
+    'MATERIAL_WAIT',
+    'REWORK',
+    'MAINTENANCE',
+    'OTHER',
+  ]),
+  reasonDetail: z
+    .string()
+    .trim()
+    .min(3, 'Downtime reason must be at least 3 characters.')
+    .max(1000, 'Downtime reason cannot exceed 1000 characters.'),
+  resolutionNotes: z.string().trim().max(1000).optional(),
+});
+
+export const resolveDowntimeFormSchema = z.object({
+  resolutionNotes: z
+    .string()
+    .trim()
+    .min(3, 'Resolution notes must be at least 3 characters.')
+    .max(1000, 'Resolution notes cannot exceed 1000 characters.'),
+});
+
 export interface CapacityMetricDraft {
   rowId: string;
   key: string;

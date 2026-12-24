@@ -2,6 +2,7 @@ import { apiClient, apiGet, apiGetPaginated, apiPost } from '@/services/api/apiC
 import { API_ENDPOINTS } from '@/services/api/endpoints';
 import type {
   CalibrationImpactReviewRow,
+  MeasuringEquipmentDetailResponse,
   MeasuringEquipmentRecord,
   QcHandoverRow,
   QcWorkOrderDetail,
@@ -46,6 +47,10 @@ export const qualityService = {
 
   createEquipment(body: Record<string, unknown>) {
     return apiPost<MeasuringEquipmentRecord>(API_ENDPOINTS.QUALITY.EQUIPMENT, body);
+  },
+
+  getEquipmentDetail(equipmentId: string) {
+    return apiGet<MeasuringEquipmentDetailResponse>(API_ENDPOINTS.QUALITY.equipmentDetail(equipmentId));
   },
 
   recordCalibration(equipmentId: string, body: Record<string, unknown>) {
@@ -204,5 +209,12 @@ export const qualityService = {
     return apiGet<Array<Record<string, unknown>>>(API_ENDPOINTS.QUALITY.FINISHED_GOODS_ELIGIBILITY, {
       params: workOrderId ? { workOrderId } : undefined,
     });
+  },
+
+  authorizeDispatch(body: { workOrderId: string; dispatchQty: number }) {
+    return apiPost<{ workOrderId: string; authorizedDispatchQty: number; updatedRecordCount: number }>(
+      API_ENDPOINTS.QUALITY.DISPATCH_AUTHORIZE,
+      body,
+    );
   },
 };

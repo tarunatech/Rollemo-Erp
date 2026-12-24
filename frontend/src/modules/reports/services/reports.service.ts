@@ -67,10 +67,9 @@ export const reportsService = {
   },
 
   getExecutiveOverview(params?: ReportQueryParams): Promise<ExecutiveOverviewResponse> {
-    return apiGet<ExecutiveOverviewResponse>(
-      API_ENDPOINTS.REPORTS.executive,
-      cleanReportParams(params),
-    );
+    return apiGet<ExecutiveOverviewResponse>(API_ENDPOINTS.REPORTS.executive, {
+      params: cleanReportParams(params),
+    });
   },
 
   getCategorySummary(
@@ -79,7 +78,7 @@ export const reportsService = {
   ): Promise<ReportCategorySummaryResponse> {
     return apiGet<ReportCategorySummaryResponse>(
       API_ENDPOINTS.REPORTS.categorySummary(category),
-      cleanReportParams(params),
+      { params: cleanReportParams(params) },
     );
   },
 
@@ -87,10 +86,9 @@ export const reportsService = {
     reportKey: string,
     params?: ReportQueryParams,
   ): Promise<ReportDetailResponse> {
-    return apiGet<ReportDetailResponse>(
-      API_ENDPOINTS.REPORTS.detail(reportKey),
-      cleanReportParams(params),
-    );
+    return apiGet<ReportDetailResponse>(API_ENDPOINTS.REPORTS.detail(reportKey), {
+      params: cleanReportParams(params),
+    });
   },
 
   async exportReport(

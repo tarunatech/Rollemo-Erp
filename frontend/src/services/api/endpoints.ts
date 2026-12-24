@@ -313,6 +313,12 @@ export const API_ENDPOINTS = {
     update: (machineId: string) => `/machines/${encodeURIComponent(machineId)}`,
     status: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/status`,
     deactivate: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/deactivate`,
+    reactivate: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/reactivate`,
+    retire: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/retire`,
+    outcomes: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/outcomes`,
+    downtime: (machineId: string) => `/machines/${encodeURIComponent(machineId)}/downtime`,
+    downtimeResolve: (machineId: string, downtimeId: string) =>
+      `/machines/${encodeURIComponent(machineId)}/downtime/${encodeURIComponent(downtimeId)}/resolve`,
     MAINTENANCE_PLANS: '/machines/maintenance-plans',
     maintenancePlanDetail: (planId: string) =>
       `/machines/maintenance-plans/${encodeURIComponent(planId)}`,
@@ -527,5 +533,64 @@ export const API_ENDPOINTS = {
       `/routings/${encodeURIComponent(routingId)}/revisions/${encodeURIComponent(revisionId)}/documents/${encodeURIComponent(documentLinkId)}/download`,
     instantiateProduction: (routingId: string) =>
       `/routings/${encodeURIComponent(routingId)}/instantiate-production`,
+  },
+  PRODUCTION: {
+    LOOKUPS: '/production/lookups',
+    WORK_ORDERS: '/production/work-orders',
+    workOrderDetail: (workOrderId: string) => `/production/work-orders/${encodeURIComponent(workOrderId)}`,
+    releaseWorkOrder: (workOrderId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/release`,
+    holdWorkOrder: (workOrderId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/hold`,
+    resumeWorkOrder: (workOrderId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/resume`,
+    cancelWorkOrder: (workOrderId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/cancel`,
+    completeWorkOrder: (workOrderId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/complete`,
+    assignOperation: (workOrderId: string, operationId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/operations/${encodeURIComponent(operationId)}/assign`,
+    startOperation: (workOrderId: string, operationId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/operations/${encodeURIComponent(operationId)}/start`,
+    pauseOperation: (workOrderId: string, operationId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/operations/${encodeURIComponent(operationId)}/pause`,
+    logOperationEntry: (workOrderId: string, operationId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/operations/${encodeURIComponent(operationId)}/entries`,
+    submitOperationQc: (workOrderId: string, operationId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/operations/${encodeURIComponent(operationId)}/submit-qc`,
+    documents: (workOrderId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/documents`,
+    documentDownload: (workOrderId: string, documentLinkId: string) =>
+      `/production/work-orders/${encodeURIComponent(workOrderId)}/documents/${encodeURIComponent(documentLinkId)}/download`,
+  },
+  INVENTORY: {
+    DASHBOARD: '/inventory/dashboard',
+    LOOKUPS: '/inventory/lookups',
+    ITEMS: '/inventory/items',
+    itemDetail: (id: string) => `/inventory/items/${encodeURIComponent(id)}`,
+    itemUomConversions: (id: string) => `/inventory/items/${encodeURIComponent(id)}/uom-conversions`,
+    toggleUomConversion: (id: string, conversionId: string) =>
+      `/inventory/items/${encodeURIComponent(id)}/uom-conversions/${encodeURIComponent(conversionId)}`,
+    LOTS: '/inventory/lots',
+    lotDetail: (id: string) => `/inventory/lots/${encodeURIComponent(id)}`,
+    lotQcDisposition: (id: string) => `/inventory/lots/${encodeURIComponent(id)}/qc-disposition`,
+    lotExpiryQuarantine: (id: string) => `/inventory/lots/${encodeURIComponent(id)}/expiry-quarantine`,
+    RECEIPTS: '/inventory/receipts',
+    reverseReceipt: (id: string) => `/inventory/receipts/${encodeURIComponent(id)}/reverse`,
+    RESERVATIONS: '/inventory/reservations',
+    releaseReservation: (id: string) => `/inventory/reservations/${encodeURIComponent(id)}/release`,
+    cancelReservation: (id: string) => `/inventory/reservations/${encodeURIComponent(id)}/cancel`,
+    ISSUES: '/inventory/issues',
+    reverseIssue: (id: string) => `/inventory/issues/${encodeURIComponent(id)}/reverse`,
+    TRANSACTIONS_SUMMARY: '/inventory/transactions-summary',
+    RETURNS: '/inventory/returns',
+    reverseReturn: (id: string) => `/inventory/returns/${encodeURIComponent(id)}/reverse`,
+    SUPPLIER_RETURNS: '/inventory/supplier-returns',
+    ADJUSTMENTS: '/inventory/adjustments',
+    approveAdjustment: (id: string) => `/inventory/adjustments/${encodeURIComponent(id)}/approve`,
+    reverseAdjustment: (id: string) => `/inventory/adjustments/${encodeURIComponent(id)}/reverse`,
+    LEDGER: '/inventory/ledger',
+    workOrderMaterials: (workOrderId: string) =>
+      `/inventory/work-orders/${encodeURIComponent(workOrderId)}/material-requirements`,
   },
 } as const;

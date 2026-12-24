@@ -50,6 +50,7 @@ import {
   machines,
   machineStatusHistory,
 } from "./machines.schema.js";
+import { machineDowntimeLogs } from "./machineOutcomes.schema.js";
 import {
   machineMaintenanceDocuments,
   machineMaintenanceOrderEvents,
@@ -101,6 +102,50 @@ import {
   rawMaterials,
 } from "./itemMaster.schema.js";
 import { bomHeaders, bomLines, bomRevisions } from "./bom.schema.js";
+import {
+  qcFinishedGoodsEligibility,
+  qcProductionPhases,
+  qcProductionWorkOrders,
+  qualityInspections,
+  qualityRejections,
+} from "./quality.schema.js";
+import {
+  inventoryAdjustments,
+  inventoryIssueAllocations,
+  inventoryIssueReversalAllocations,
+  inventoryIssueReversals,
+  inventoryIssues,
+  inventoryItemConfigs,
+  inventoryLotQcApplications,
+  inventoryLots,
+  inventoryReceiptLines,
+  inventoryReceiptReversalLines,
+  inventoryReceiptReversals,
+  inventoryReceipts,
+  inventoryReservationAllocations,
+  inventoryReservations,
+  inventoryReturnAllocations,
+  inventoryReturnReversalAllocations,
+  inventoryReturnReversals,
+  inventoryReturns,
+  inventoryStockLedger,
+  inventorySupplierReturnLines,
+  inventorySupplierReturns,
+  inventoryUomConversions,
+} from "./inventory.schema.js";
+import {
+  routingHeaders,
+  routingOperations,
+  routingProductionSnapshots,
+  routingRevisions,
+} from "./routing.schema.js";
+import {
+  productionWorkOrders,
+  workOrderDocuments,
+  workOrderOperations,
+  workOrderProductionEntries,
+  workOrderStatusHistory,
+} from "./production.schema.js";
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   employeeProfile: one(employeeProfiles, {
@@ -1207,6 +1252,7 @@ export const machinesRelations = relations(
       references: [machineCategories.id],
     }),
     statusHistory: many(machineStatusHistory),
+    downtimeLogs: many(machineDowntimeLogs),
     maintenancePlans: many(machineMaintenancePlans),
     maintenanceOrders: many(machineMaintenanceOrders),
     createdByUser: one(users, {
@@ -1542,6 +1588,753 @@ export const employeeSkillDocumentsRelations = relations(
     document: one(documents, {
       fields: [employeeSkillDocuments.documentId],
       references: [documents.id],
+    }),
+  }),
+);
+
+export const productionWorkOrdersRelations = relations(
+  productionWorkOrders,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [productionWorkOrders.organizationId],
+      references: [organizations.id],
+    }),
+    salesOrder: one(salesOrderHeaders, {
+      fields: [productionWorkOrders.salesOrderId],
+      references: [salesOrderHeaders.id],
+    }),
+    salesOrderItem: one(salesOrderItems, {
+      fields: [productionWorkOrders.salesOrderItemId],
+      references: [salesOrderItems.id],
+    }),
+    part: one(parts, {
+      fields: [productionWorkOrders.partId],
+      references: [parts.id],
+    }),
+    routing: one(routingHeaders, {
+      fields: [productionWorkOrders.routingId],
+      references: [routingHeaders.id],
+    }),
+    routingRevision: one(routingRevisions, {
+      fields: [productionWorkOrders.routingRevisionId],
+      references: [routingRevisions.id],
+    }),
+    qcWorkOrder: one(qcProductionWorkOrders, {
+      fields: [productionWorkOrders.qcWorkOrderId],
+      references: [qcProductionWorkOrders.id],
+    }),
+    routingSnapshot: one(routingProductionSnapshots, {
+      fields: [productionWorkOrders.routingSnapshotId],
+      references: [routingProductionSnapshots.id],
+    }),
+    operations: many(workOrderOperations),
+    entries: many(workOrderProductionEntries),
+    statusHistory: many(workOrderStatusHistory),
+    documents: many(workOrderDocuments),
+  }),
+);
+
+export const workOrderOperationsRelations = relations(
+  workOrderOperations,
+  ({ one, many }) => ({
+    workOrder: one(productionWorkOrders, {
+      fields: [workOrderOperations.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    routingOperation: one(routingOperations, {
+      fields: [workOrderOperations.routingOperationId],
+      references: [routingOperations.id],
+    }),
+    qcPhase: one(qcProductionPhases, {
+      fields: [workOrderOperations.qcPhaseId],
+      references: [qcProductionPhases.id],
+    }),
+    machineCategory: one(machineCategories, {
+      fields: [workOrderOperations.machineCategoryId],
+      references: [machineCategories.id],
+    }),
+    assignedMachine: one(machines, {
+      fields: [workOrderOperations.assignedMachineId],
+      references: [machines.id],
+    }),
+    assignedEmployee: one(employeeProfiles, {
+      fields: [workOrderOperations.assignedEmployeeId],
+      references: [employeeProfiles.id],
+    }),
+    entries: many(workOrderProductionEntries),
+    documents: many(workOrderDocuments),
+  }),
+);
+
+export const workOrderProductionEntriesRelations = relations(
+  workOrderProductionEntries,
+  ({ one }) => ({
+    workOrder: one(productionWorkOrders, {
+      fields: [workOrderProductionEntries.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    operation: one(workOrderOperations, {
+      fields: [workOrderProductionEntries.operationId],
+      references: [workOrderOperations.id],
+    }),
+    machine: one(machines, {
+      fields: [workOrderProductionEntries.machineId],
+      references: [machines.id],
+    }),
+    employee: one(employeeProfiles, {
+      fields: [workOrderProductionEntries.employeeId],
+      references: [employeeProfiles.id],
+    }),
+    shift: one(shiftDefinitions, {
+      fields: [workOrderProductionEntries.shiftId],
+      references: [shiftDefinitions.id],
+    }),
+  }),
+);
+
+export const workOrderStatusHistoryRelations = relations(
+  workOrderStatusHistory,
+  ({ one }) => ({
+    workOrder: one(productionWorkOrders, {
+      fields: [workOrderStatusHistory.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    operation: one(workOrderOperations, {
+      fields: [workOrderStatusHistory.operationId],
+      references: [workOrderOperations.id],
+    }),
+  }),
+);
+
+export const workOrderDocumentsRelations = relations(
+  workOrderDocuments,
+  ({ one }) => ({
+    workOrder: one(productionWorkOrders, {
+      fields: [workOrderDocuments.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    operation: one(workOrderOperations, {
+      fields: [workOrderDocuments.operationId],
+      references: [workOrderOperations.id],
+    }),
+    document: one(documents, {
+      fields: [workOrderDocuments.documentId],
+      references: [documents.id],
+    }),
+  }),
+);
+
+export const machineDowntimeLogsRelations = relations(
+  machineDowntimeLogs,
+  ({ one }) => ({
+    machine: one(machines, {
+      fields: [machineDowntimeLogs.machineId],
+      references: [machines.id],
+    }),
+    workOrder: one(productionWorkOrders, {
+      fields: [machineDowntimeLogs.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    operation: one(workOrderOperations, {
+      fields: [machineDowntimeLogs.operationId],
+      references: [workOrderOperations.id],
+    }),
+    maintenanceOrder: one(machineMaintenanceOrders, {
+      fields: [machineDowntimeLogs.maintenanceOrderId],
+      references: [machineMaintenanceOrders.id],
+    }),
+    shift: one(shiftDefinitions, {
+      fields: [machineDowntimeLogs.shiftId],
+      references: [shiftDefinitions.id],
+    }),
+  }),
+);
+
+// Module 13 — Inventory & FIFO Relations
+export const inventoryItemConfigsRelations = relations(
+  inventoryItemConfigs,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryItemConfigs.organizationId],
+      references: [organizations.id],
+    }),
+    part: one(parts, {
+      fields: [inventoryItemConfigs.partId],
+      references: [parts.id],
+    }),
+    rawMaterial: one(rawMaterials, {
+      fields: [inventoryItemConfigs.rawMaterialId],
+      references: [rawMaterials.id],
+    }),
+    rawMaterialSize: one(rawMaterialSizes, {
+      fields: [inventoryItemConfigs.rawMaterialSizeId],
+      references: [rawMaterialSizes.id],
+    }),
+    uomConversions: many(inventoryUomConversions),
+    lots: many(inventoryLots),
+    receiptLines: many(inventoryReceiptLines),
+    reservations: many(inventoryReservations),
+    issues: many(inventoryIssues),
+    returns: many(inventoryReturns),
+    adjustments: many(inventoryAdjustments),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryUomConversionsRelations = relations(
+  inventoryUomConversions,
+  ({ one }) => ({
+    organization: one(organizations, {
+      fields: [inventoryUomConversions.organizationId],
+      references: [organizations.id],
+    }),
+    itemConfig: one(inventoryItemConfigs, {
+      fields: [inventoryUomConversions.itemConfigId],
+      references: [inventoryItemConfigs.id],
+    }),
+  }),
+);
+
+export const inventoryReceiptsRelations = relations(
+  inventoryReceipts,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReceipts.organizationId],
+      references: [organizations.id],
+    }),
+    vendor: one(vendors, {
+      fields: [inventoryReceipts.vendorId],
+      references: [vendors.id],
+    }),
+    workOrder: one(productionWorkOrders, {
+      fields: [inventoryReceipts.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    receivedBy: one(users, {
+      fields: [inventoryReceipts.receivedByUserId],
+      references: [users.id],
+    }),
+    lines: many(inventoryReceiptLines),
+    lots: many(inventoryLots),
+    reversals: many(inventoryReceiptReversals),
+    supplierReturns: many(inventorySupplierReturns),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryLotsRelations = relations(
+  inventoryLots,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryLots.organizationId],
+      references: [organizations.id],
+    }),
+    itemConfig: one(inventoryItemConfigs, {
+      fields: [inventoryLots.itemConfigId],
+      references: [inventoryItemConfigs.id],
+    }),
+    receipt: one(inventoryReceipts, {
+      fields: [inventoryLots.receiptId],
+      references: [inventoryReceipts.id],
+    }),
+    vendor: one(vendors, {
+      fields: [inventoryLots.vendorId],
+      references: [vendors.id],
+    }),
+    millCertificateDocument: one(documents, {
+      fields: [inventoryLots.millCertificateDocId],
+      references: [documents.id],
+    }),
+    latestInspection: one(qualityInspections, {
+      fields: [inventoryLots.latestInspectionId],
+      references: [qualityInspections.id],
+    }),
+    receiptLine: one(inventoryReceiptLines, {
+      fields: [inventoryLots.id],
+      references: [inventoryReceiptLines.lotId],
+    }),
+    qcApplications: many(inventoryLotQcApplications),
+    reservationAllocations: many(inventoryReservationAllocations),
+    issueAllocations: many(inventoryIssueAllocations),
+    issueReversalAllocations: many(inventoryIssueReversalAllocations),
+    returnAllocations: many(inventoryReturnAllocations),
+    returnReversalAllocations: many(inventoryReturnReversalAllocations),
+    supplierReturnLines: many(inventorySupplierReturnLines),
+    receiptReversalLines: many(inventoryReceiptReversalLines),
+    adjustments: many(inventoryAdjustments),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryReceiptLinesRelations = relations(
+  inventoryReceiptLines,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReceiptLines.organizationId],
+      references: [organizations.id],
+    }),
+    receipt: one(inventoryReceipts, {
+      fields: [inventoryReceiptLines.receiptId],
+      references: [inventoryReceipts.id],
+    }),
+    itemConfig: one(inventoryItemConfigs, {
+      fields: [inventoryReceiptLines.itemConfigId],
+      references: [inventoryItemConfigs.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryReceiptLines.lotId],
+      references: [inventoryLots.id],
+    }),
+    millCertificateDocument: one(documents, {
+      fields: [inventoryReceiptLines.millCertificateDocId],
+      references: [documents.id],
+    }),
+    qcEligibility: one(qcFinishedGoodsEligibility, {
+      fields: [inventoryReceiptLines.qcEligibilityId],
+      references: [qcFinishedGoodsEligibility.id],
+    }),
+    reversalLines: many(inventoryReceiptReversalLines),
+  }),
+);
+
+export const inventoryReceiptReversalsRelations = relations(
+  inventoryReceiptReversals,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReceiptReversals.organizationId],
+      references: [organizations.id],
+    }),
+    receipt: one(inventoryReceipts, {
+      fields: [inventoryReceiptReversals.receiptId],
+      references: [inventoryReceipts.id],
+    }),
+    reversedBy: one(users, {
+      fields: [inventoryReceiptReversals.reversedByUserId],
+      references: [users.id],
+    }),
+    lines: many(inventoryReceiptReversalLines),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryReceiptReversalLinesRelations = relations(
+  inventoryReceiptReversalLines,
+  ({ one }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReceiptReversalLines.organizationId],
+      references: [organizations.id],
+    }),
+    receiptReversal: one(inventoryReceiptReversals, {
+      fields: [inventoryReceiptReversalLines.receiptReversalId],
+      references: [inventoryReceiptReversals.id],
+    }),
+    receiptLine: one(inventoryReceiptLines, {
+      fields: [inventoryReceiptReversalLines.receiptLineId],
+      references: [inventoryReceiptLines.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryReceiptReversalLines.lotId],
+      references: [inventoryLots.id],
+    }),
+  }),
+);
+
+export const inventoryLotQcApplicationsRelations = relations(
+  inventoryLotQcApplications,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryLotQcApplications.organizationId],
+      references: [organizations.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryLotQcApplications.lotId],
+      references: [inventoryLots.id],
+    }),
+    qualityInspection: one(qualityInspections, {
+      fields: [inventoryLotQcApplications.qualityInspectionId],
+      references: [qualityInspections.id],
+    }),
+    qcEligibility: one(qcFinishedGoodsEligibility, {
+      fields: [inventoryLotQcApplications.qcEligibilityId],
+      references: [qcFinishedGoodsEligibility.id],
+    }),
+    appliedBy: one(users, {
+      fields: [inventoryLotQcApplications.appliedByUserId],
+      references: [users.id],
+    }),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryReservationsRelations = relations(
+  inventoryReservations,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReservations.organizationId],
+      references: [organizations.id],
+    }),
+    itemConfig: one(inventoryItemConfigs, {
+      fields: [inventoryReservations.itemConfigId],
+      references: [inventoryItemConfigs.id],
+    }),
+    workOrder: one(productionWorkOrders, {
+      fields: [inventoryReservations.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    salesOrder: one(salesOrderHeaders, {
+      fields: [inventoryReservations.salesOrderId],
+      references: [salesOrderHeaders.id],
+    }),
+    allocations: many(inventoryReservationAllocations),
+    issues: many(inventoryIssues),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryReservationAllocationsRelations = relations(
+  inventoryReservationAllocations,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReservationAllocations.organizationId],
+      references: [organizations.id],
+    }),
+    reservation: one(inventoryReservations, {
+      fields: [inventoryReservationAllocations.reservationId],
+      references: [inventoryReservations.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryReservationAllocations.lotId],
+      references: [inventoryLots.id],
+    }),
+    issueAllocations: many(inventoryIssueAllocations),
+  }),
+);
+
+export const inventoryIssuesRelations = relations(
+  inventoryIssues,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryIssues.organizationId],
+      references: [organizations.id],
+    }),
+    itemConfig: one(inventoryItemConfigs, {
+      fields: [inventoryIssues.itemConfigId],
+      references: [inventoryItemConfigs.id],
+    }),
+    reservation: one(inventoryReservations, {
+      fields: [inventoryIssues.reservationId],
+      references: [inventoryReservations.id],
+    }),
+    workOrder: one(productionWorkOrders, {
+      fields: [inventoryIssues.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    issuedBy: one(users, {
+      fields: [inventoryIssues.issuedByUserId],
+      references: [users.id],
+    }),
+    allocations: many(inventoryIssueAllocations),
+    reversals: many(inventoryIssueReversals),
+    returns: many(inventoryReturns),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryIssueAllocationsRelations = relations(
+  inventoryIssueAllocations,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryIssueAllocations.organizationId],
+      references: [organizations.id],
+    }),
+    issue: one(inventoryIssues, {
+      fields: [inventoryIssueAllocations.issueId],
+      references: [inventoryIssues.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryIssueAllocations.lotId],
+      references: [inventoryLots.id],
+    }),
+    reservationAllocation: one(inventoryReservationAllocations, {
+      fields: [inventoryIssueAllocations.reservationAllocationId],
+      references: [inventoryReservationAllocations.id],
+    }),
+    reversalAllocations: many(inventoryIssueReversalAllocations),
+    returnAllocations: many(inventoryReturnAllocations),
+  }),
+);
+
+export const inventoryIssueReversalsRelations = relations(
+  inventoryIssueReversals,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryIssueReversals.organizationId],
+      references: [organizations.id],
+    }),
+    issue: one(inventoryIssues, {
+      fields: [inventoryIssueReversals.issueId],
+      references: [inventoryIssues.id],
+    }),
+    reversedBy: one(users, {
+      fields: [inventoryIssueReversals.reversedByUserId],
+      references: [users.id],
+    }),
+    allocations: many(inventoryIssueReversalAllocations),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryIssueReversalAllocationsRelations = relations(
+  inventoryIssueReversalAllocations,
+  ({ one }) => ({
+    organization: one(organizations, {
+      fields: [inventoryIssueReversalAllocations.organizationId],
+      references: [organizations.id],
+    }),
+    issueReversal: one(inventoryIssueReversals, {
+      fields: [inventoryIssueReversalAllocations.issueReversalId],
+      references: [inventoryIssueReversals.id],
+    }),
+    issueAllocation: one(inventoryIssueAllocations, {
+      fields: [inventoryIssueReversalAllocations.issueAllocationId],
+      references: [inventoryIssueAllocations.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryIssueReversalAllocations.lotId],
+      references: [inventoryLots.id],
+    }),
+  }),
+);
+
+export const inventoryReturnsRelations = relations(
+  inventoryReturns,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReturns.organizationId],
+      references: [organizations.id],
+    }),
+    itemConfig: one(inventoryItemConfigs, {
+      fields: [inventoryReturns.itemConfigId],
+      references: [inventoryItemConfigs.id],
+    }),
+    issue: one(inventoryIssues, {
+      fields: [inventoryReturns.issueId],
+      references: [inventoryIssues.id],
+    }),
+    workOrder: one(productionWorkOrders, {
+      fields: [inventoryReturns.workOrderId],
+      references: [productionWorkOrders.id],
+    }),
+    returnedBy: one(users, {
+      fields: [inventoryReturns.returnedByUserId],
+      references: [users.id],
+    }),
+    allocations: many(inventoryReturnAllocations),
+    reversals: many(inventoryReturnReversals),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryReturnAllocationsRelations = relations(
+  inventoryReturnAllocations,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReturnAllocations.organizationId],
+      references: [organizations.id],
+    }),
+    returnHeader: one(inventoryReturns, {
+      fields: [inventoryReturnAllocations.returnId],
+      references: [inventoryReturns.id],
+    }),
+    issueAllocation: one(inventoryIssueAllocations, {
+      fields: [inventoryReturnAllocations.issueAllocationId],
+      references: [inventoryIssueAllocations.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryReturnAllocations.lotId],
+      references: [inventoryLots.id],
+    }),
+    reversalAllocations: many(inventoryReturnReversalAllocations),
+  }),
+);
+
+export const inventoryReturnReversalsRelations = relations(
+  inventoryReturnReversals,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReturnReversals.organizationId],
+      references: [organizations.id],
+    }),
+    returnHeader: one(inventoryReturns, {
+      fields: [inventoryReturnReversals.returnId],
+      references: [inventoryReturns.id],
+    }),
+    reversedBy: one(users, {
+      fields: [inventoryReturnReversals.reversedByUserId],
+      references: [users.id],
+    }),
+    allocations: many(inventoryReturnReversalAllocations),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryReturnReversalAllocationsRelations = relations(
+  inventoryReturnReversalAllocations,
+  ({ one }) => ({
+    organization: one(organizations, {
+      fields: [inventoryReturnReversalAllocations.organizationId],
+      references: [organizations.id],
+    }),
+    returnReversal: one(inventoryReturnReversals, {
+      fields: [inventoryReturnReversalAllocations.returnReversalId],
+      references: [inventoryReturnReversals.id],
+    }),
+    returnAllocation: one(inventoryReturnAllocations, {
+      fields: [inventoryReturnReversalAllocations.returnAllocationId],
+      references: [inventoryReturnAllocations.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryReturnReversalAllocations.lotId],
+      references: [inventoryLots.id],
+    }),
+  }),
+);
+
+export const inventorySupplierReturnsRelations = relations(
+  inventorySupplierReturns,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventorySupplierReturns.organizationId],
+      references: [organizations.id],
+    }),
+    vendor: one(vendors, {
+      fields: [inventorySupplierReturns.vendorId],
+      references: [vendors.id],
+    }),
+    receipt: one(inventoryReceipts, {
+      fields: [inventorySupplierReturns.receiptId],
+      references: [inventoryReceipts.id],
+    }),
+    qualityRejection: one(qualityRejections, {
+      fields: [inventorySupplierReturns.qualityRejectionId],
+      references: [qualityRejections.id],
+    }),
+    returnedBy: one(users, {
+      fields: [inventorySupplierReturns.returnedByUserId],
+      references: [users.id],
+    }),
+    lines: many(inventorySupplierReturnLines),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventorySupplierReturnLinesRelations = relations(
+  inventorySupplierReturnLines,
+  ({ one }) => ({
+    organization: one(organizations, {
+      fields: [inventorySupplierReturnLines.organizationId],
+      references: [organizations.id],
+    }),
+    supplierReturn: one(inventorySupplierReturns, {
+      fields: [inventorySupplierReturnLines.supplierReturnId],
+      references: [inventorySupplierReturns.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventorySupplierReturnLines.lotId],
+      references: [inventoryLots.id],
+    }),
+  }),
+);
+
+export const inventoryAdjustmentsRelations = relations(
+  inventoryAdjustments,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryAdjustments.organizationId],
+      references: [organizations.id],
+    }),
+    itemConfig: one(inventoryItemConfigs, {
+      fields: [inventoryAdjustments.itemConfigId],
+      references: [inventoryItemConfigs.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryAdjustments.lotId],
+      references: [inventoryLots.id],
+    }),
+    adjustedBy: one(users, {
+      fields: [inventoryAdjustments.adjustedByUserId],
+      references: [users.id],
+    }),
+    ledgerEntries: many(inventoryStockLedger),
+  }),
+);
+
+export const inventoryStockLedgerRelations = relations(
+  inventoryStockLedger,
+  ({ one, many }) => ({
+    organization: one(organizations, {
+      fields: [inventoryStockLedger.organizationId],
+      references: [organizations.id],
+    }),
+    itemConfig: one(inventoryItemConfigs, {
+      fields: [inventoryStockLedger.itemConfigId],
+      references: [inventoryItemConfigs.id],
+    }),
+    lot: one(inventoryLots, {
+      fields: [inventoryStockLedger.lotId],
+      references: [inventoryLots.id],
+    }),
+    receipt: one(inventoryReceipts, {
+      fields: [inventoryStockLedger.receiptId],
+      references: [inventoryReceipts.id],
+    }),
+    receiptReversal: one(inventoryReceiptReversals, {
+      fields: [inventoryStockLedger.receiptReversalId],
+      references: [inventoryReceiptReversals.id],
+    }),
+    reservation: one(inventoryReservations, {
+      fields: [inventoryStockLedger.reservationId],
+      references: [inventoryReservations.id],
+    }),
+    issue: one(inventoryIssues, {
+      fields: [inventoryStockLedger.issueId],
+      references: [inventoryIssues.id],
+    }),
+    issueReversal: one(inventoryIssueReversals, {
+      fields: [inventoryStockLedger.issueReversalId],
+      references: [inventoryIssueReversals.id],
+    }),
+    returnHeader: one(inventoryReturns, {
+      fields: [inventoryStockLedger.returnId],
+      references: [inventoryReturns.id],
+    }),
+    returnReversal: one(inventoryReturnReversals, {
+      fields: [inventoryStockLedger.returnReversalId],
+      references: [inventoryReturnReversals.id],
+    }),
+    supplierReturn: one(inventorySupplierReturns, {
+      fields: [inventoryStockLedger.supplierReturnId],
+      references: [inventorySupplierReturns.id],
+    }),
+    adjustment: one(inventoryAdjustments, {
+      fields: [inventoryStockLedger.adjustmentId],
+      references: [inventoryAdjustments.id],
+    }),
+    qcApplication: one(inventoryLotQcApplications, {
+      fields: [inventoryStockLedger.qcApplicationId],
+      references: [inventoryLotQcApplications.id],
+    }),
+    reversesLedger: one(inventoryStockLedger, {
+      fields: [inventoryStockLedger.reversesLedgerId],
+      references: [inventoryStockLedger.id],
+      relationName: 'inventoryLedgerReversal',
+    }),
+    reversedByLedgers: many(inventoryStockLedger, {
+      relationName: 'inventoryLedgerReversal',
+    }),
+    actor: one(users, {
+      fields: [inventoryStockLedger.actorUserId],
+      references: [users.id],
     }),
   }),
 );

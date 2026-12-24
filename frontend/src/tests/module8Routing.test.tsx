@@ -498,7 +498,9 @@ describe('Module 8 Manufacturing Routing Frontend', () => {
 
     expect(container.textContent).toContain('Operation Sequence & QC Release Flow');
     expect(container.textContent).toContain('QC Gate Locked');
-    expect(container.textContent).toContain('Direct Passthrough');
+    expect(container.textContent).toContain('Legacy Op · Enforces QC on WO');
+    expect(container.textContent).not.toContain('Direct Passthrough');
+    expect(container.textContent).not.toContain('Auto-releases next op');
     expect(container.textContent).toContain('GATE-TURN');
     expect(container.textContent).toContain('SK-TURN (L2)');
     expect(container.textContent).toContain('Submit for Approval');
@@ -554,5 +556,79 @@ describe('Module 8 Manufacturing Routing Frontend', () => {
     });
     expect(mockLaunchWoMutate).toHaveBeenCalledTimes(1);
     expect(container.textContent).toContain('WO-2026-000010');
+  });
+
+  it('exposes aligned backend checkpoint enums in RoutingOperationModal and preserves downstream dependencies on reorder', async () => {
+    setAuthPermissions([
+      'routing.plans.read',
+      'routing.revisions.manage',
+      'routing.operations.manage',
+      'quality.gates.read',
+    ]);
+    mockReorderMutate.mockClear();
+
+    const baseDraft = currentDetail.revisions[0];
+    currentDetail = {
+      ...currentDetail,
+      selectedRevision: { ...baseDraft, status: 'DRAFT' },
+      operations: [
+        ...currentDetail.operations,
+        {
+          ...currentDetail.operations[1],
+          id: 'op-3',
+          operationSequence: 30,
+          operationCode: 'OP30-FINAL',
+          operationName: 'Final CMM Inspection',
+          dependsOnOperationSequence: 10,
+          isQcRequired: true,
+          checkpointType: 'FINAL_CMM',
+        },
+      ],
+    };
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/routing/rtg-1']}>
+            <Routes>
+              <Route path="/routing/:routingId" element={<RoutingWorkspacePage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+
+    // Moving OP10-TURN (Seq 10) down to Seq 20 should remap OP30-FINAL's dependsOnOperationSequence from 10 to 20!
+    const moveDownBtn = container.querySelector('button[aria-label="Move OP10-TURN down"]');
+    await act(async () => {
+      moveDownBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(mockReorderMutate).toHaveBeenCalledWith([
+      { operationId: 'op-2', operationSequence: 10, dependsOnOperationSequence: null },
+      { operationId: 'op-1', operationSequence: 20, dependsOnOperationSequence: null },
+      { operationId: 'op-3', operationSequence: 30, dependsOnOperationSequence: 20 },
+    ]);
+
+    // Open Add Operation modal and verify checkpoint options match backend qc_checkpoint_type enum
+    const addOpBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Add Operation'),
+    );
+    expect(addOpBtn).toBeDefined();
+    await act(async () => {
+      addOpBtn?.click();
+    });
+
+    const optionValues = Array.from(container.querySelectorAll('select option')).map(
+      (o) => (o as HTMLOptionElement).value,
+    );
+    expect(optionValues).toContain('SUBCONTRACT_RETURN');
+    expect(optionValues).toContain('FINISHING_COMPLETION');
+    expect(optionValues).toContain('CASTING_RECEIPT');
+    expect(optionValues).toContain('PLATED_PART_RECEIPT');
+    expect(optionValues).toContain('POLISHING_COMPLETION');
+    expect(optionValues).not.toContain('SUBCONTRACT_RECEIPT');
+    expect(optionValues).not.toContain('POST_FINISHING');
+    expect(container.textContent).toContain('Enforced on every phase');
   });
 });

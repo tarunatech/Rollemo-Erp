@@ -212,8 +212,17 @@ export interface Module8Module11IntegrationContract {
   authoritativeRoutingId: string | null;
   mapOperationRefToQualityPhase(params: {
     organizationId: string;
-    authoritativeWoOperationId: string;
-  }): Promise<{ phaseId: string; qcReleasedQty: string; qcHeldQty: string; status: QcPhaseStatus } | null>;
+    workOrderId?: string | null;
+    authoritativeWoOperationId?: string | null;
+    authoritativeRoutingOperationId?: string | null;
+  }): Promise<{
+    phaseId: string;
+    workOrderId: string;
+    ownershipMode: QualityOwnershipMode;
+    qcReleasedQty: string;
+    qcHeldQty: string;
+    status: QcPhaseStatus;
+  } | null>;
 }
 
 export interface PhasePlanSnapshot {

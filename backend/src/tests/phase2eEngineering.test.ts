@@ -1993,4 +1993,299 @@ describe('Phase 2E.3 — Mounted HTTP Routes, CSRF, Granular RBAC, Combined Docu
     assert.equal(approvedRes.status, 200);
     assert.equal((approvedRes.body.data as { status: string }).status, 'APPROVED');
   });
+
+  it('enforces least-privilege DFM_ENGINEER role catalog and full HTTP separation of duties vs QUALITY_HEAD, PRODUCTION_MANAGER, and SUPER_ADMIN', async () => {
+    const dfmEngineerRole = INITIAL_ROLES.find((r) => r.code === 'DFM_ENGINEER');
+    assert.ok(dfmEngineerRole, 'DFM_ENGINEER role must exist in INITIAL_ROLES');
+    assert.equal(dfmEngineerRole.isSystem, false);
+    assert.ok(Array.isArray(dfmEngineerRole.permissionKeys));
+    assert.deepEqual([...dfmEngineerRole.permissionKeys].sort(), [
+      'dashboard.overview.read',
+      'documents.files.read',
+      'documents.files.upload',
+      'engineering.dfm.create',
+      'engineering.dfm.read',
+      'engineering.dfm.update',
+      'rfqs.records.read',
+    ]);
+    assert.equal(dfmEngineerRole.permissionKeys.includes('engineering.dfm.approve'), false);
+    assert.equal(dfmEngineerRole.permissionKeys.includes('engineering.dfm.assign'), false);
+
+    const qualityHeadRole = INITIAL_ROLES.find((r) => r.code === 'QUALITY_HEAD');
+    assert.ok(qualityHeadRole && Array.isArray(qualityHeadRole.permissionKeys));
+    assert.equal(qualityHeadRole.permissionKeys.includes('engineering.dfm.read'), true);
+    assert.equal(qualityHeadRole.permissionKeys.includes('engineering.dfm.approve'), true);
+    assert.equal(qualityHeadRole.permissionKeys.includes('engineering.dfm.create'), false);
+    assert.equal(qualityHeadRole.permissionKeys.includes('engineering.dfm.update'), false);
+
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rollamo-phase2e-rbac-matrix-'));
+    tempDirs.push(dir);
+    const storage = new LocalStorageProvider({ storageRoot: dir, skipRootPolicyValidation: true });
+    const harness = new InMemoryEngineeringHarness({ storage });
+    const { service } = harness.createServices();
+
+    const makeRoleUser = (
+      userId: string,
+      roleCode: string,
+      perms: readonly string[],
+    ): AuthenticatedUser => ({
+      ...buildTestUser([...perms], userId),
+      roles: [{ id: `role-${roleCode.toLowerCase()}`, code: roleCode, name: roleCode }],
+    });
+
+    const dfmEngineerUser = makeRoleUser(
+      ENGINEER_1_ID,
+      'DFM_ENGINEER',
+      dfmEngineerRole.permissionKeys as readonly string[],
+    );
+    const qualityHeadUser = makeRoleUser(
+      APPROVER_ID,
+      'QUALITY_HEAD',
+      qualityHeadRole.permissionKeys as readonly string[],
+    );
+    const prodMgrRole = INITIAL_ROLES.find((r) => r.code === 'PRODUCTION_MANAGER')!;
+    const prodMgrUser = makeRoleUser(
+      ENGINEER_2_ID,
+      'PRODUCTION_MANAGER',
+      prodMgrRole.permissionKeys as readonly string[],
+    );
+    const dualPermNonAdminUser = makeRoleUser(ENGINEER_1_ID, 'HYBRID_CUSTOM', [
+      'engineering.dfm.read',
+      'engineering.dfm.update',
+      'engineering.dfm.approve',
+    ]);
+
+    let currentUser: AuthenticatedUser = dfmEngineerUser;
+    const rbac = createRbacMiddleware({ securityEventRepo: { record: async () => {} } });
+    const csrf = createCsrfMiddleware({
+      getAllowedOrigins: () => [TEST_ORIGIN],
+      getCsrfCookieName: () => 'csrf_token',
+      getCsrfHeaderName: () => 'x-csrf-token',
+      getCsrfSecret: () => TEST_CSRF_SECRET,
+      getRefreshCookieName: () => 'refresh_token',
+      securityEventRepo: { record: async () => {} },
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(cookieParser());
+    app.use((req, _res, next) => {
+      req.user = currentUser;
+      req.authSessionId = SESSION_ID;
+      next();
+    });
+    app.use(
+      '/api/v1/engineering',
+      createEngineeringRoutes({
+        authMiddleware: (_req, _res, next) => next(),
+        csrfMiddleware: csrf,
+        permissionMiddleware: rbac.requirePermission,
+        allPermissionsMiddleware: rbac.requireAllPermissions,
+        controller: createEngineeringController(service),
+      }),
+    );
+    // Representative restricted commercial/admin gates to prove DFM_ENGINEER cannot access them
+    app.post('/api/v1/costing/sheets', csrf, rbac.requirePermission('costing.sheets.create'), (_req, res) =>
+      res.status(201).json({ ok: true }),
+    );
+    app.post('/api/v1/quotations', csrf, rbac.requirePermission('quotations.records.create'), (_req, res) =>
+      res.status(201).json({ ok: true }),
+    );
+    app.get('/api/v1/settings/users', rbac.requirePermission('settings.users.read'), (_req, res) =>
+      res.status(200).json({ ok: true }),
+    );
+    app.use(errorMiddleware);
+
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    servers.push(server);
+
+    const csrfHeaders = (): Record<string, string> => {
+      const token = issueCsrfToken(SESSION_ID, TEST_CSRF_SECRET);
+      return { Origin: TEST_ORIGIN, Cookie: `csrf_token=${token}`, 'X-CSRF-Token': token };
+    };
+
+    // 1. DFM_ENGINEER executes full engineering technical flow + submit for approval
+    assert.equal((await reqJson(server, 'GET', '/api/v1/engineering/dfm/queue')).status, 200);
+    const startRes = await reqJson(
+      server,
+      'POST',
+      `/api/v1/engineering/items/${ITEM_1_ID}/dfm-reviews`,
+      { assignedEngineerId: ENGINEER_1_ID },
+      csrfHeaders(),
+    );
+    assert.equal(startRes.status, 201);
+    const reviewId = (startRes.body.data as { id: string }).id;
+
+    const addr = server.address();
+    assert.ok(addr && typeof addr !== 'string');
+    const mp = buildMultipartWithFields(
+      {
+        seriesKey: 'CUSTOMER_2D_DRAWING',
+        drawingType: '2D_PDF',
+        revisionCode: 'Rev-Eng-1',
+        changeSummary: 'Initial DFM engineer upload',
+      },
+      { filename: 'eng-rev1.pdf', contentType: 'application/pdf', content: buildPdfBytes('Eng Rev 1') },
+    );
+    const upRes = await fetch(
+      `http://127.0.0.1:${addr.port}/api/v1/engineering/items/${ITEM_1_ID}/drawing-revisions/upload`,
+      {
+        method: 'POST',
+        headers: { ...csrfHeaders(), 'Content-Type': `multipart/form-data; boundary=${mp.boundary}` },
+        body: new Uint8Array(mp.body),
+      },
+    );
+    assert.equal(upRes.status, 201);
+    const rev1Id = ((await upRes.json()) as { data: { id: string } }).data.id;
+
+    assert.equal(
+      (await reqJson(server, 'POST', `/api/v1/engineering/dfm-reviews/${reviewId}/start-review`, {}, csrfHeaders())).status,
+      200,
+    );
+    assert.equal(
+      (
+        await reqJson(
+          server,
+          'PATCH',
+          `/api/v1/engineering/dfm-reviews/${reviewId}/assessment`,
+          {
+            targetRevisionId: rev1Id,
+            feasibilityOutcome: 'FEASIBLE',
+            recommendedMaterial: 'IS 2062 E250',
+            recommendedProcess: 'Progressive Stamping',
+            riskLevel: 'LOW',
+            engineeringSummary: 'Tooling feasible with standard strip layout.',
+          },
+          csrfHeaders(),
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await reqJson(server, 'POST', `/api/v1/engineering/dfm-reviews/${reviewId}/submit`, {}, csrfHeaders())).status,
+      200,
+    );
+
+    // 2. DFM_ENGINEER is blocked (403) from approve, reject, assign, and non-engineering restricted routes
+    assert.equal(
+      (await reqJson(server, 'POST', `/api/v1/engineering/dfm-reviews/${reviewId}/approve`, {}, csrfHeaders())).status,
+      403,
+    );
+    assert.equal(
+      (
+        await reqJson(
+          server,
+          'POST',
+          `/api/v1/engineering/dfm-reviews/${reviewId}/reject`,
+          { reason: 'Unauthorized self reject check' },
+          csrfHeaders(),
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await reqJson(
+          server,
+          'PATCH',
+          `/api/v1/engineering/dfm-reviews/${reviewId}/assignee`,
+          { assignedEngineerId: ENGINEER_2_ID },
+          csrfHeaders(),
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await reqJson(server, 'POST', '/api/v1/costing/sheets', {}, csrfHeaders())).status,
+      403,
+    );
+    assert.equal(
+      (await reqJson(server, 'POST', '/api/v1/quotations', {}, csrfHeaders())).status,
+      403,
+    );
+    assert.equal((await reqJson(server, 'GET', '/api/v1/settings/users')).status, 403);
+
+    // 3. Non-SUPER_ADMIN with both update & approve cannot self-approve (409)
+    currentUser = dualPermNonAdminUser;
+    assert.equal(
+      (await reqJson(server, 'POST', `/api/v1/engineering/dfm-reviews/${reviewId}/approve`, {}, csrfHeaders())).status,
+      409,
+    );
+
+    // 4. PRODUCTION_MANAGER has read-only access (200 GET, 403 write/approve)
+    currentUser = prodMgrUser;
+    assert.equal((await reqJson(server, 'GET', `/api/v1/engineering/items/${ITEM_1_ID}/dfm-context`)).status, 200);
+    assert.equal(
+      (await reqJson(server, 'POST', `/api/v1/engineering/dfm-reviews/${reviewId}/approve`, {}, csrfHeaders())).status,
+      403,
+    );
+
+    // 5. QUALITY_HEAD cannot mutate assessments (403), CAN approve and reopen (200/201)
+    currentUser = qualityHeadUser;
+    assert.equal(
+      (
+        await reqJson(
+          server,
+          'PATCH',
+          `/api/v1/engineering/dfm-reviews/${reviewId}/assessment`,
+          { engineeringSummary: 'Attempted approver edit' },
+          csrfHeaders(),
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await reqJson(server, 'POST', `/api/v1/engineering/dfm-reviews/${reviewId}/approve`, {}, csrfHeaders())).status,
+      200,
+    );
+
+    // Upload rev2 as DFM_ENGINEER, verify DFM_ENGINEER still gets 403 on reopen, while QUALITY_HEAD succeeds (201)
+    currentUser = dfmEngineerUser;
+    const mp2 = buildMultipartWithFields(
+      {
+        seriesKey: 'CUSTOMER_2D_DRAWING',
+        drawingType: '2D_PDF',
+        revisionCode: 'Rev-Eng-2',
+        changeSummary: 'ECO tolerance change',
+      },
+      { filename: 'eng-rev2.pdf', contentType: 'application/pdf', content: buildPdfBytes('Eng Rev 2') },
+    );
+    const upRes2 = await fetch(
+      `http://127.0.0.1:${addr.port}/api/v1/engineering/items/${ITEM_1_ID}/drawing-revisions/upload`,
+      {
+        method: 'POST',
+        headers: { ...csrfHeaders(), 'Content-Type': `multipart/form-data; boundary=${mp2.boundary}` },
+        body: new Uint8Array(mp2.body),
+      },
+    );
+    assert.equal(upRes2.status, 201);
+    const rev2Id = ((await upRes2.json()) as { data: { id: string } }).data.id;
+
+    assert.equal(
+      (
+        await reqJson(
+          server,
+          'POST',
+          `/api/v1/engineering/dfm-reviews/${reviewId}/reopen`,
+          { targetRevisionId: rev2Id, reason: 'DFM engineer cannot self-reopen' },
+          csrfHeaders(),
+        )
+      ).status,
+      403,
+    );
+    currentUser = qualityHeadUser;
+    assert.equal(
+      (
+        await reqJson(
+          server,
+          'POST',
+          `/api/v1/engineering/dfm-reviews/${reviewId}/reopen`,
+          { targetRevisionId: rev2Id, reason: 'Quality Head reopens after customer ECO' },
+          csrfHeaders(),
+        )
+      ).status,
+      201,
+    );
+  });
 });

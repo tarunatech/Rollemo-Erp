@@ -23,12 +23,15 @@ interface RoutingOperationModalProps {
 }
 
 const CHECKPOINT_OPTIONS = [
-  { value: 'IN_PROCESS_PHASE', label: 'In-Process Phase Gate' },
+  { value: 'INCOMING_RAW_MATERIAL', label: 'Incoming Raw Material Check' },
+  { value: 'CASTING_RECEIPT', label: 'Casting Receipt Check' },
+  { value: 'PLATED_PART_RECEIPT', label: 'Plated Part Receipt Check' },
   { value: 'FIRST_PIECE', label: 'First Piece Setup Approval' },
-  { value: 'SUBCONTRACT_RECEIPT', label: 'Subcontract Receipt Check' },
-  { value: 'POST_FINISHING', label: 'Post-Finishing Check' },
+  { value: 'IN_PROCESS_PHASE', label: 'In-Process Phase Gate' },
+  { value: 'SUBCONTRACT_RETURN', label: 'Subcontract Return Check' },
+  { value: 'POLISHING_COMPLETION', label: 'Polishing Completion Check' },
+  { value: 'FINISHING_COMPLETION', label: 'Finishing Completion Check' },
   { value: 'FINAL_CMM', label: 'Final Pre-Dispatch CMM' },
-  { value: 'INCOMING_RAW_MATERIAL', label: 'Incoming Material Check' },
 ];
 
 function RoutingOperationFormInner({
@@ -76,9 +79,7 @@ function RoutingOperationFormInner({
       ? String(editingOperation.dependsOnOperationSequence)
       : '',
   );
-  const [isQcRequired, setIsQcRequired] = useState(
-    () => editingOperation?.isQcRequired ?? true,
-  );
+  const isQcRequired = true;
   const [checkpointType, setCheckpointType] = useState(
     () => editingOperation?.checkpointType ?? 'IN_PROCESS_PHASE',
   );
@@ -90,6 +91,9 @@ function RoutingOperationFormInner({
   );
   const [workInstructions, setWorkInstructions] = useState(
     () => editingOperation?.workInstructions ?? '',
+  );
+  const [operationNotes, setOperationNotes] = useState(
+    () => editingOperation?.operationNotes ?? '',
   );
   const [selectedMachines, setSelectedMachines] = useState<
     Array<{ machineId: string; isPreferred: boolean }>
@@ -191,6 +195,7 @@ function RoutingOperationFormInner({
       qualityGateId: isQcRequired && qualityGateId ? qualityGateId : null,
       inspectionPlanId: isQcRequired && inspectionPlanId ? inspectionPlanId : null,
       workInstructions: workInstructions.trim() || null,
+      operationNotes: operationNotes.trim() || null,
       isActive: true,
       eligibleMachines: selectedMachines,
       requiredSkills: selectedSkills.map((s) => ({
@@ -430,51 +435,49 @@ function RoutingOperationFormInner({
       </div>
 
       <div className="space-y-2.5 rounded-md border border-[#E5E2DA] bg-[#FAF9F5] p-3">
-        <label className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#1E1F22]">
-          <input
-            type="checkbox"
-            checked={isQcRequired}
-            onChange={(e) => setIsQcRequired(e.target.checked)}
-          />
-          Mandatory Quality Control Checkpoint (Module 18 Phase Gate)
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-[#1E1F22]">
+            Mandatory Quality Control Checkpoint (Module 18 Phase Gate)
+          </span>
+          <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+            Enforced on every phase
+          </span>
+        </div>
 
-        {isQcRequired && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Select
+            label="Checkpoint Type"
+            value={checkpointType}
+            onChange={(e) => setCheckpointType(e.target.value)}
+            options={CHECKPOINT_OPTIONS}
+          />
+          <Select
+            label="Quality Gate"
+            value={qualityGateId}
+            onChange={(e) => setQualityGateId(e.target.value)}
+            options={[
+              { value: '', label: 'Default Phase Gate Rules' },
+              ...(lookups?.qualityGates ?? []).map((g) => ({
+                value: g.id,
+                label: `${g.gateCode} — ${g.gateName}`,
+              })),
+            ]}
+          />
+          <div className="sm:col-span-2">
             <Select
-              label="Checkpoint Type"
-              value={checkpointType}
-              onChange={(e) => setCheckpointType(e.target.value)}
-              options={CHECKPOINT_OPTIONS}
-            />
-            <Select
-              label="Quality Gate"
-              value={qualityGateId}
-              onChange={(e) => setQualityGateId(e.target.value)}
+              label="Inspection Plan"
+              value={inspectionPlanId}
+              onChange={(e) => setInspectionPlanId(e.target.value)}
               options={[
-                { value: '', label: 'Default Phase Gate Rules' },
-                ...(lookups?.qualityGates ?? []).map((g) => ({
-                  value: g.id,
-                  label: `${g.gateCode} — ${g.gateName}`,
+                { value: '', label: 'Select Inspection Plan (optional)...' },
+                ...(lookups?.inspectionPlans ?? []).map((p) => ({
+                  value: p.id,
+                  label: `${p.planCode} (Rev ${p.revisionNumber}) — ${p.title}`,
                 })),
               ]}
             />
-            <div className="sm:col-span-2">
-              <Select
-                label="Inspection Plan"
-                value={inspectionPlanId}
-                onChange={(e) => setInspectionPlanId(e.target.value)}
-                options={[
-                  { value: '', label: 'Select Inspection Plan (optional)...' },
-                  ...(lookups?.inspectionPlans ?? []).map((p) => ({
-                    value: p.id,
-                    label: `${p.planCode} (Rev ${p.revisionNumber}) — ${p.title}`,
-                  })),
-                ]}
-              />
-            </div>
           </div>
-        )}
+        </div>
       </div>
 
       <div className="flex flex-col gap-1">
@@ -489,6 +492,13 @@ function RoutingOperationFormInner({
           className="w-full rounded-md border border-[#E5E2DA] bg-white px-3 py-2 text-sm text-[#1E1F22] focus:outline-none focus:ring-2 focus:ring-[#F5B800]"
         />
       </div>
+
+      <Input
+        label="Operation Notes (Optional)"
+        value={operationNotes}
+        onChange={(e) => setOperationNotes(e.target.value)}
+        placeholder="Cycle tolerance notes or tooling reminders..."
+      />
     </form>
   );
 }

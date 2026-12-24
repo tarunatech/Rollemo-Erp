@@ -425,4 +425,64 @@ describe('Item Master - Stage 4.5 Parts Master Frontend', () => {
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Part cannot be deactivated due to active references');
   });
+
+  it('safely renders PartsListPage, PartDetailPage, and Edit modal when rawMaterial/rawMaterialSize/weightPerPieceKg are null', async () => {
+    setUserPermissions(['item_master.parts.view', 'item_master.parts.update']);
+    const nullablePart = {
+      id: '66666666-6666-4666-8666-666666666666',
+      serialNumber: null,
+      partNumber: 'BOUGHT-BUSH-01',
+      drawingRevision: null,
+      drawingRevisionDate: null,
+      codeNumber: null,
+      partDescription: 'Standard Bought-Out Bush',
+      weightPerPieceKg: null,
+      isActive: true,
+      rawMaterial: null,
+      rawMaterialSize: null,
+      createdAt: '2026-03-01T10:00:00Z',
+      updatedAt: '2026-03-02T10:00:00Z',
+    };
+    vi.mocked(itemMasterService.listParts).mockResolvedValue({
+      data: [nullablePart],
+      meta: { page: 1, limit: 25, total: 1, totalPages: 1 },
+    });
+    vi.mocked(itemMasterService.getPartById).mockResolvedValue(nullablePart);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[ROUTES.ITEM_MASTER_PARTS]}>
+            <PartsListPage />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await flushPromises();
+
+    expect(container.textContent).toContain('BOUGHT-BUSH-01');
+    expect(container.textContent).toContain('Standard Bought-Out Bush');
+
+    const editBtn = container.querySelector('button[aria-label="Edit BOUGHT-BUSH-01"]') as HTMLButtonElement | null;
+    expect(editBtn).not.toBeNull();
+    await act(async () => {
+      editBtn!.click();
+    });
+    await flushPromises();
+    expect(container.textContent).toContain('Edit Part');
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter key="detail" initialEntries={[`/item-master/parts/${nullablePart.id}`]}>
+            <Routes>
+              <Route path={ROUTES.ITEM_MASTER_PART_DETAIL} element={<PartDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    });
+    await flushPromises();
+    expect(container.textContent).toContain('BOUGHT-BUSH-01');
+  });
 });

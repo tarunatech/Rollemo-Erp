@@ -35,6 +35,11 @@ export function QualityInspectionWorkspacePage() {
   const [acceptedQty, setAcceptedQty] = useState('');
   const [reworkQty, setReworkQty] = useState('0');
   const [rejectedQty, setRejectedQty] = useState('0');
+  const [reworkInstructions, setReworkInstructions] = useState('');
+  const [rejectionReasonCode, setRejectionReasonCode] = useState('');
+  const [rejectionReasonDescription, setRejectionReasonDescription] = useState('');
+  const [ncrSeverity, setNcrSeverity] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'>('HIGH');
+  const [raiseNcrOnFail, setRaiseNcrOnFail] = useState(true);
   const [remarks, setRemarks] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -53,7 +58,48 @@ export function QualityInspectionWorkspacePage() {
     detailQuery.data;
   const equipmentList = equipQuery.data?.data ?? [];
   const isEditable = ['PENDING', 'IN_PROGRESS'].includes(inspection.status);
-  const effectiveAcceptedQty = acceptedQty || inspection.inspectedQty;
+  const inspectedNum = Number(inspection.inspectedQty);
+  const dispAcceptedNum =
+    decision === 'PASS'
+      ? inspectedNum
+      : decision === 'FAIL' || decision === 'SCRAP' || decision === 'REWORK'
+        ? 0
+        : Number(acceptedQty || 0);
+  const dispReworkNum =
+    decision === 'PASS' || decision === 'SCRAP'
+      ? 0
+      : decision === 'REWORK' && reworkQty === '0'
+        ? inspectedNum
+        : Number(reworkQty || 0);
+  const dispRejectedNum =
+    decision === 'PASS'
+      ? 0
+      : (decision === 'FAIL' || decision === 'SCRAP') && rejectedQty === '0' && dispReworkNum === 0
+        ? inspectedNum
+        : Number(rejectedQty || 0);
+  const dispSum = Number((dispAcceptedNum + dispReworkNum + dispRejectedNum).toFixed(3));
+  const dispBalanced = Math.abs(dispSum - inspectedNum) <= 0.001;
+
+  function handleDecisionChange(next: typeof decision) {
+    setDecision(next);
+    if (next === 'PASS') {
+      setAcceptedQty(inspection.inspectedQty);
+      setReworkQty('0');
+      setRejectedQty('0');
+    } else if (next === 'REWORK') {
+      setAcceptedQty('0');
+      setReworkQty(inspection.inspectedQty);
+      setRejectedQty('0');
+    } else if (next === 'FAIL' || next === 'SCRAP') {
+      setAcceptedQty('0');
+      setReworkQty('0');
+      setRejectedQty(inspection.inspectedQty);
+    } else {
+      setAcceptedQty('');
+      setReworkQty('0');
+      setRejectedQty('0');
+    }
+  }
 
   async function handleSaveMeasurements() {
     setActionError(null);
@@ -106,15 +152,38 @@ export function QualityInspectionWorkspacePage() {
     e.preventDefault();
     setActionError(null);
     setActionSuccess(null);
+
+    if (!dispBalanced) {
+      setActionError(
+        `Accepted (${dispAcceptedNum}) + Rework (${dispReworkNum}) + Rejected (${dispRejectedNum}) = ${dispSum}, must equal Inspected Qty (${inspectedNum}).`,
+      );
+      return;
+    }
+    if (dispReworkNum > 0 && reworkInstructions.trim().length < 5) {
+      setActionError('Rework instructions (min 5 characters) are required when routing units to rework.');
+      return;
+    }
+    if (dispRejectedNum > 0 && (rejectionReasonCode.trim().length < 2 || rejectionReasonDescription.trim().length < 5)) {
+      setActionError(
+        'Rejection reason code (min 2 chars) and description (min 5 chars) are required when rejecting units.',
+      );
+      return;
+    }
+
     try {
       await mutations.approveDisposition.mutateAsync({
         inspectionId: inspection.id,
         body: {
           decision,
-          acceptedQty: decision === 'PASS' ? Number(inspection.inspectedQty) : decision === 'FAIL' || decision === 'SCRAP' || decision === 'REWORK' ? 0 : Number(effectiveAcceptedQty),
-          reworkQty: Number(reworkQty || 0),
-          rejectedQty: Number(rejectedQty || 0),
-          remarks: remarks || null,
+          acceptedQty: dispAcceptedNum,
+          reworkQty: dispReworkNum,
+          rejectedQty: dispRejectedNum,
+          reworkInstructions: dispReworkNum > 0 ? reworkInstructions.trim() : null,
+          rejectionReasonCode: dispRejectedNum > 0 ? rejectionReasonCode.trim().toUpperCase() : null,
+          rejectionReasonDescription: dispRejectedNum > 0 ? rejectionReasonDescription.trim() : null,
+          raiseNcrOnFail: dispReworkNum > 0 || dispRejectedNum > 0 ? raiseNcrOnFail : false,
+          ncrSeverity,
+          remarks: remarks.trim() || null,
         },
       });
       setActionSuccess('Disposition approved and phase / finished goods gate updated atomically.');
@@ -342,6 +411,12 @@ export function QualityInspectionWorkspacePage() {
                         ) : (
                           <p className="font-mono text-xs text-[#1E1F22]">{val || '—'}</p>
                         )}
+                        {stored?.equipmentCodeSnapshot && (
+                          <p className="mt-1 text-[10px] text-[#5C5F66]">
+                            Gauge: {stored.equipmentCodeSnapshot}
+                            {stored.calibrationDueDateSnapshot ? ` (Cal due ${stored.calibrationDueDateSnapshot})` : ''}
+                          </p>
+                        )}
                       </div>
                     );
                   })}
@@ -393,13 +468,14 @@ export function QualityInspectionWorkspacePage() {
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#1E1F22]">Decision</label>
                 <select
+                  aria-label="Disposition Decision"
                   value={decision}
-                  onChange={(e) => setDecision(e.target.value as typeof decision)}
+                  onChange={(e) => handleDecisionChange(e.target.value as typeof decision)}
                   className="h-9 w-full rounded-md border border-[#E5E2DA] bg-white px-3 text-xs"
                 >
                   <option value="PASS">PASS (Release Full Lot)</option>
                   <option value="PARTIAL_ACCEPT">PARTIAL ACCEPT (Split Qty)</option>
-                  <option value="REWORK">REWORK (Hold All for Rework)</option>
+                  <option value="REWORK">REWORK (Hold for Rework)</option>
                   <option value="FAIL">FAIL (Block & Raise NCR)</option>
                   <option value="SCRAP">SCRAP</option>
                 </select>
@@ -407,30 +483,115 @@ export function QualityInspectionWorkspacePage() {
               <Input
                 label="Accepted Qty"
                 type="number"
+                min={0}
                 step="0.001"
-                value={decision === 'PASS' ? inspection.inspectedQty : decision === 'FAIL' || decision === 'SCRAP' || decision === 'REWORK' ? '0' : effectiveAcceptedQty}
+                value={
+                  decision === 'PASS'
+                    ? inspection.inspectedQty
+                    : decision === 'FAIL' || decision === 'SCRAP' || decision === 'REWORK'
+                      ? '0'
+                      : acceptedQty
+                }
                 onChange={(e) => setAcceptedQty(e.target.value)}
                 disabled={decision !== 'PARTIAL_ACCEPT'}
               />
               <Input
                 label="Rework Qty"
                 type="number"
+                min={0}
                 step="0.001"
-                value={reworkQty}
+                value={decision === 'REWORK' && reworkQty === '0' ? inspection.inspectedQty : reworkQty}
                 onChange={(e) => setReworkQty(e.target.value)}
                 disabled={decision === 'PASS' || decision === 'SCRAP'}
               />
               <Input
                 label="Rejected / Scrap Qty"
                 type="number"
+                min={0}
                 step="0.001"
-                value={rejectedQty}
+                value={
+                  (decision === 'FAIL' || decision === 'SCRAP') && rejectedQty === '0' && dispReworkNum === 0
+                    ? inspection.inspectedQty
+                    : rejectedQty
+                }
                 onChange={(e) => setRejectedQty(e.target.value)}
                 disabled={decision === 'PASS'}
               />
+
+              <div className="md:col-span-4 rounded border border-[#E5E2DA] bg-[#FAF9F5] px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Reconciliation: <strong>{dispSum}</strong> / <strong>{inspectedNum}</strong> ({workOrder?.uom ?? 'NOS'})
+                </span>
+                <span className={dispBalanced ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
+                  {dispBalanced ? 'Quantities Reconciled' : 'Sum must equal Inspected Qty'}
+                </span>
+              </div>
+
+              {dispReworkNum > 0 && (
+                <div className="md:col-span-4">
+                  <Input
+                    label="Rework Instructions (Required)"
+                    placeholder="Specify rework operation, parameters, and tolerance targets..."
+                    value={reworkInstructions}
+                    onChange={(e) => setReworkInstructions(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+
+              {dispRejectedNum > 0 && (
+                <>
+                  <Input
+                    label="Rejection Reason Code (Required)"
+                    placeholder="e.g. OVERSIZE_BORE"
+                    value={rejectionReasonCode}
+                    onChange={(e) => setRejectionReasonCode(e.target.value.toUpperCase())}
+                    required
+                  />
+                  <div className="md:col-span-3">
+                    <Input
+                      label="Rejection Reason Description (Required)"
+                      placeholder="Describe non-conformance details..."
+                      value={rejectionReasonDescription}
+                      onChange={(e) => setRejectionReasonDescription(e.target.value)}
+                      required
+                    />
+                  </div>
+                </>
+              )}
+
+              {(dispReworkNum > 0 || dispRejectedNum > 0 || decision === 'FAIL' || decision === 'SCRAP') && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-[#1E1F22]">NCR Severity</label>
+                    <select
+                      aria-label="NCR Severity"
+                      value={ncrSeverity}
+                      onChange={(e) => setNcrSeverity(e.target.value as typeof ncrSeverity)}
+                      className="h-9 w-full rounded-md border border-[#E5E2DA] bg-white px-3 text-xs"
+                    >
+                      <option value="LOW">LOW</option>
+                      <option value="MEDIUM">MEDIUM</option>
+                      <option value="HIGH">HIGH</option>
+                      <option value="CRITICAL">CRITICAL</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end pb-2">
+                    <label className="flex items-center gap-2 text-xs font-medium text-[#1E1F22]">
+                      <input
+                        type="checkbox"
+                        checked={raiseNcrOnFail}
+                        onChange={(e) => setRaiseNcrOnFail(e.target.checked)}
+                      />
+                      Auto-raise NCR on Rework / Rejection
+                    </label>
+                  </div>
+                </>
+              )}
+
               <div className="md:col-span-3">
                 <Input
-                  label="Disposition Remarks / Reason"
+                  label="Disposition Remarks"
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                 />

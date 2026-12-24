@@ -1223,8 +1223,8 @@ describe('Module 25 — Reports & Business Intelligence PG Runtime Integration',
 
     const prodCard = execBody.data.modules.find((m) => m.moduleKey === 'production');
     assert.ok(prodCard);
-    assert.equal(prodCard.availabilityStatus, 'SOURCE_MODULE_NOT_IMPLEMENTED');
-    assert.equal(prodCard.kpis.length, 0);
+    assert.equal(prodCard.availabilityStatus, 'ACTIVE');
+    assert.ok(prodCard.kpis.length >= 2);
 
     // ── Check 4: Role Boundary & HR PII Isolation ────────────────────────────
     // PRODUCTION_MANAGER has people_shift_coverage & people_skill_matrix, NOT people_employee_directory, NOT sales/export
@@ -1256,16 +1256,19 @@ describe('Module 25 — Reports & Business Intelligence PG Runtime Integration',
     );
     assert.equal(prodExportDenied.status, 403);
 
-    // Unimplemented category returns clean SOURCE_MODULE_NOT_IMPLEMENTED for PRODUCTION_MANAGER, 403 for SALES_DIRECTOR
-    const prodCategoryPending = await fetch(`${baseUrl}/api/v1/reports/categories/production`, {
+    // Active Production category returns KPIs and reports for PRODUCTION_MANAGER, 403 for SALES_DIRECTOR
+    const prodCategoryActive = await fetch(`${baseUrl}/api/v1/reports/categories/production`, {
       headers: authHeaders(prodSess),
     });
-    assert.equal(prodCategoryPending.status, 200);
-    const pendingJson = (await prodCategoryPending.json()) as {
-      data: { category: { availabilityStatus: string; missingSourceReason: string }; kpis: unknown[] };
+    assert.equal(prodCategoryActive.status, 200);
+    const activeJson = (await prodCategoryActive.json()) as {
+      data: { category: { availabilityStatus: string }; kpis: Array<{ key: string; value: number }>; availableReports: Array<{ reportKey: string }> };
     };
-    assert.equal(pendingJson.data.category.availabilityStatus, 'SOURCE_MODULE_NOT_IMPLEMENTED');
-    assert.equal(pendingJson.data.kpis.length, 0);
+    assert.equal(activeJson.data.category.availabilityStatus, 'ACTIVE');
+    assert.ok(activeJson.data.kpis.length >= 4);
+    assert.ok(
+      activeJson.data.availableReports.some((r) => r.reportKey === 'production_work_order_register'),
+    );
 
     const salesProdDenied = await fetch(`${baseUrl}/api/v1/reports/categories/production`, {
       headers: authHeaders(salesSess),

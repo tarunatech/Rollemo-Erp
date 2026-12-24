@@ -24,6 +24,7 @@ import { costingRoutes } from './modules/costing/index.js';
 import { dashboardRoutes } from './modules/dashboard/index.js';
 import { enquiryRoutes } from './modules/enquiries/index.js';
 import { healthRoutes } from './modules/health/index.js';
+import { inventoryRoutes } from './modules/inventory/index.js';
 import {
   itemMasterImportRoutes,
   partRoutes,
@@ -32,6 +33,7 @@ import {
 import { notificationRoutes } from './modules/notifications/index.js';
 import { organizationRoutes, settingsRoutes } from './modules/organization/index.js';
 import { peopleRoutes } from './modules/people/index.js';
+import { productionRoutes } from './modules/production/index.js';
 import { qualityRoutes } from './modules/quality/index.js';
 import { quotationRoutes } from './modules/quotations/index.js';
 import { rfqRoutes } from './modules/rfqs/index.js';
@@ -107,6 +109,8 @@ export function createApp() {
   apiV1Router.use('/item-master/import', itemMasterImportRoutes);
   apiV1Router.use('/boms', bomRoutes);
   apiV1Router.use('/routings', routingRoutes);
+  apiV1Router.use('/production', productionRoutes);
+  apiV1Router.use('/inventory', inventoryRoutes);
 
   app.use(appConfig.apiPrefix, apiV1Router);
 

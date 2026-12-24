@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { withTransaction, type DatabaseTransaction } from '../../database/index.js';
+import { and, eq, inArray } from 'drizzle-orm';
+import { schema, withTransaction, type DatabaseTransaction } from '../../database/index.js';
 import type { MaintenanceChecklistExecutionItem } from '../../database/schema/maintenance.schema.js';
 import { auditLogService } from '../audit/auditLog.service.js';
 import { documentSequenceService } from '../document-sequences/documentSequence.service.js';
@@ -13,10 +14,14 @@ import { notificationService } from '../notifications/notification.service.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { logger } from '../../utils/logger.js';
 import {
+  ensureMachineDowntimeSequence,
+  resolveShiftAtInstantTx,
+} from './machineOutcomes.service.js';
+import {
   machineRepository,
   type MachineRepositoryContract,
 } from './machines.repository.js';
-import type { MachineActorContext, MachineOperationalStatus } from './machines.types.js';
+import type { MachineActorContext, MachineOperationalStatus, MachineRowRecord } from './machines.types.js';
 import {
   maintenanceRepository,
   type MaintenanceRepositoryContract,
@@ -226,6 +231,221 @@ export interface MaintenanceServiceDependencies {
   defaultStorageProvider?: StorageProvider;
   runInTransaction?: <T>(fn: (tx: DatabaseTransaction) => Promise<T>) => Promise<T>;
   now?: () => Date;
+}
+
+async function syncProductionHoldAndDowntimeOnMaintenanceTx(
+  tx: DatabaseTransaction,
+  params: {
+    machine: MachineRowRecord;
+    maintenanceOrderId: string;
+    ticketNumber: string;
+    reasonTitle: string;
+    category: 'BREAKDOWN' | 'MAINTENANCE';
+    actor: MachineActorContext;
+    startedAt: Date;
+    now: Date;
+  },
+): Promise<void> {
+  if (!tx || typeof (tx as { select?: unknown }).select !== 'function') {
+    return;
+  }
+
+  const {
+    machineDowntimeLogs,
+    organizations,
+    productionWorkOrders,
+    workOrderOperations,
+    workOrderStatusHistory,
+  } = schema;
+
+  let orgId = params.machine.organizationId ?? params.actor.organizationId ?? null;
+  let orgTimezone = 'Asia/Kolkata';
+  if (orgId) {
+    const [orgRow] = await tx
+      .select({ id: organizations.id, timezone: organizations.timezone })
+      .from(organizations)
+      .where(eq(organizations.id, orgId))
+      .limit(1);
+    if (orgRow) {
+      orgId = orgRow.id;
+      orgTimezone = orgRow.timezone || 'Asia/Kolkata';
+    }
+  } else {
+    const [orgRow] = await tx
+      .select({ id: organizations.id, timezone: organizations.timezone })
+      .from(organizations)
+      .limit(1);
+    if (orgRow) {
+      orgId = orgRow.id;
+      orgTimezone = orgRow.timezone || 'Asia/Kolkata';
+    }
+  }
+
+  const activeOps = await tx
+    .select({
+      op: workOrderOperations,
+      wo: productionWorkOrders,
+    })
+    .from(workOrderOperations)
+    .innerJoin(productionWorkOrders, eq(productionWorkOrders.id, workOrderOperations.workOrderId))
+    .where(
+      and(
+        eq(workOrderOperations.assignedMachineId, params.machine.id),
+        eq(workOrderOperations.status, 'IN_PROGRESS'),
+        inArray(productionWorkOrders.status, ['RELEASED', 'IN_PROGRESS']),
+      ),
+    );
+
+  const holdReason = `Machine ${params.machine.machineCode} ${params.category.toLowerCase()} hold (${params.ticketNumber}): ${params.reasonTitle}`;
+
+  for (const row of activeOps) {
+    await tx
+      .update(workOrderOperations)
+      .set({ status: 'PAUSED', pausedAt: params.now, updatedAt: params.now })
+      .where(eq(workOrderOperations.id, row.op.id));
+
+    await tx.insert(workOrderStatusHistory).values({
+      organizationId: row.wo.organizationId,
+      workOrderId: row.wo.id,
+      operationId: row.op.id,
+      eventType: 'OPERATION_INTERRUPTED_BY_MACHINE_HOLD',
+      fromStatus: 'IN_PROGRESS',
+      toStatus: 'PAUSED',
+      reason: holdReason,
+      changedByUserId: params.actor.userId,
+      changedAt: params.now,
+    });
+
+    await tx
+      .update(productionWorkOrders)
+      .set({
+        status: 'ON_HOLD',
+        holdReason,
+        updatedBy: params.actor.userId,
+        updatedAt: params.now,
+      })
+      .where(eq(productionWorkOrders.id, row.wo.id));
+
+    await tx.insert(workOrderStatusHistory).values({
+      organizationId: row.wo.organizationId,
+      workOrderId: row.wo.id,
+      operationId: null,
+      eventType: 'WORK_ORDER_HOLD',
+      fromStatus: row.wo.status,
+      toStatus: 'ON_HOLD',
+      reason: holdReason,
+      changedByUserId: params.actor.userId,
+      changedAt: params.now,
+    });
+
+    await auditLogService.record(
+      {
+        actorUserId: params.actor.userId,
+        action: 'PRODUCTION_WORK_ORDER_HELD',
+        module: 'production',
+        entityType: 'production_work_order',
+        entityId: row.wo.id,
+        previousValues: { status: row.wo.status },
+        updatedValues: { status: 'ON_HOLD', holdReason, maintenanceTicket: params.ticketNumber },
+        ipAddress: params.actor.ipAddress ?? null,
+        userAgent: params.actor.userAgent ?? null,
+      },
+      tx,
+    );
+  }
+
+  const [existingDt] = await tx
+    .select({ id: machineDowntimeLogs.id })
+    .from(machineDowntimeLogs)
+    .where(
+      and(
+        eq(machineDowntimeLogs.maintenanceOrderId, params.maintenanceOrderId),
+        eq(machineDowntimeLogs.status, 'OPEN'),
+      ),
+    )
+    .limit(1);
+
+  if (!existingDt && orgId) {
+    const shiftSnap = await resolveShiftAtInstantTx(
+      params.actor.userId,
+      params.startedAt,
+      orgTimezone,
+      tx,
+    );
+    await ensureMachineDowntimeSequence(tx);
+    const { documentNumber: dtNumber } = await documentSequenceService.allocateNextNumber(
+      'MACHINE_DOWNTIME',
+      { tx },
+    );
+
+    const primaryInterrupted = activeOps[0] ?? null;
+    await tx.insert(machineDowntimeLogs).values({
+      organizationId: orgId,
+      downtimeNumber: dtNumber,
+      machineId: params.machine.id,
+      workOrderId: primaryInterrupted?.wo.id ?? null,
+      operationId: primaryInterrupted?.op.id ?? null,
+      maintenanceOrderId: params.maintenanceOrderId,
+      category: params.category,
+      status: 'OPEN',
+      startedAt: params.startedAt,
+      shiftId: shiftSnap.shiftId,
+      shiftCodeSnapshot: shiftSnap.shiftCode,
+      shiftNameSnapshot: shiftSnap.shiftName,
+      shiftProductionDate: shiftSnap.shiftProductionDate,
+      reasonDetail: `${params.ticketNumber}: ${params.reasonTitle}`,
+      reportedByUserId: params.actor.userId,
+      createdAt: params.now,
+      updatedAt: params.now,
+    });
+  }
+}
+
+async function resolveLinkedDowntimeLogsOnReleaseTx(
+  tx: DatabaseTransaction,
+  params: {
+    maintenanceOrderId: string;
+    endedAt: Date;
+    releaseNotes: string;
+    actor: MachineActorContext;
+    now: Date;
+  },
+): Promise<void> {
+  if (!tx || typeof (tx as { select?: unknown }).select !== 'function') {
+    return;
+  }
+  const { machineDowntimeLogs } = schema;
+  const openLogs = await tx
+    .select()
+    .from(machineDowntimeLogs)
+    .where(
+      and(
+        eq(machineDowntimeLogs.maintenanceOrderId, params.maintenanceOrderId),
+        eq(machineDowntimeLogs.status, 'OPEN'),
+      ),
+    )
+    .for('update');
+
+  for (const log of openLogs) {
+    const effectiveEnd =
+      params.endedAt.getTime() >= log.startedAt.getTime() ? params.endedAt : log.startedAt;
+    const durationMinutes = Math.max(
+      0,
+      Math.round((effectiveEnd.getTime() - log.startedAt.getTime()) / 60_000),
+    );
+    await tx
+      .update(machineDowntimeLogs)
+      .set({
+        status: 'RESOLVED',
+        endedAt: effectiveEnd,
+        durationMinutes,
+        resolutionNotes: params.releaseNotes,
+        resolvedByUserId: params.actor.userId,
+        resolvedAt: params.now,
+        updatedAt: params.now,
+      })
+      .where(eq(machineDowntimeLogs.id, log.id));
+  }
 }
 
 export function createMaintenanceService(deps: MaintenanceServiceDependencies = {}) {
@@ -1128,7 +1348,11 @@ export function createMaintenanceService(deps: MaintenanceServiceDependencies = 
       const now = nowFn();
 
       const txResult = await runTx(async (tx) => {
-        const lockedMachine = await machineRepo.lockByIdForUpdate(input.machineId, tx);
+        const lockedMachine = await machineRepo.lockByIdForUpdate(
+          input.machineId,
+          tx,
+          actor.organizationId ?? null,
+        );
         if (!lockedMachine) {
           throw ApiError.notFound('Machine not found');
         }
@@ -1283,6 +1507,17 @@ export function createMaintenanceService(deps: MaintenanceServiceDependencies = 
           },
           tx,
         );
+
+        await syncProductionHoldAndDowntimeOnMaintenanceTx(tx, {
+          machine: lockedMachine,
+          maintenanceOrderId: created.id,
+          ticketNumber: created.ticketNumber,
+          reasonTitle: input.title,
+          category: 'BREAKDOWN',
+          actor,
+          startedAt: now,
+          now,
+        });
 
         const supervisorIds = await repo.findActiveUserIdsByPermission(
           'machines.maintenance.assign',
@@ -1656,6 +1891,17 @@ export function createMaintenanceService(deps: MaintenanceServiceDependencies = 
             tx,
           );
         }
+
+        await syncProductionHoldAndDowntimeOnMaintenanceTx(tx, {
+          machine: lockedMachine,
+          maintenanceOrderId: lockedOrder.id,
+          ticketNumber: lockedOrder.ticketNumber,
+          reasonTitle: lockedOrder.title,
+          category: lockedOrder.maintenanceType === 'CORRECTIVE' ? 'BREAKDOWN' : 'MAINTENANCE',
+          actor,
+          startedAt: downtimeStart,
+          now,
+        });
       });
 
       return this.getOrderById(orderId);
@@ -1918,7 +2164,11 @@ export function createMaintenanceService(deps: MaintenanceServiceDependencies = 
         }
 
         // Canonical lock order: machine first, then all orders on machine in deterministic ID order.
-        const lockedMachine = await machineRepo.lockByIdForUpdate(orderHint.machineId, tx);
+        const lockedMachine = await machineRepo.lockByIdForUpdate(
+          orderHint.machineId,
+          tx,
+          actor.organizationId ?? null,
+        );
         if (!lockedMachine) {
           throw ApiError.notFound('Machine not found');
         }
@@ -2027,6 +2277,14 @@ export function createMaintenanceService(deps: MaintenanceServiceDependencies = 
         }
 
         await advancePlanIfOnClosedCycle(targetOrder, actor.userId, now, tx);
+
+        await resolveLinkedDowntimeLogsOnReleaseTx(tx, {
+          maintenanceOrderId: targetOrder.id,
+          endedAt: targetOrder.downtimeEndedAt ?? now,
+          releaseNotes: input.releaseNotes,
+          actor,
+          now,
+        });
 
         await repo.appendOrderEvent(
           {

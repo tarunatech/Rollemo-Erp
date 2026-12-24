@@ -2,6 +2,11 @@ import { sql, type SQL } from 'drizzle-orm';
 import { getDb, type DbExecutor } from '../../database/index.js';
 import type { PaginationMeta } from '../../types/api.types.js';
 import type { ResolvedReportActorPermissions } from './reports.authz.js';
+import {
+  getInventoryCategorySummaryData,
+  INVENTORY_REPORT_KEYS,
+  queryInventoryReportRows,
+} from './inventoryReports.repository.js';
 import type {
   ActiveReportKey,
   ReportDistributionSlice,
@@ -157,6 +162,8 @@ export function createReportsRepository(
       salesTrendRes,
       maintTrendRes,
       qualityRow,
+      productionRow,
+      inventoryRow,
     ] = await Promise.all([
       perms.canReadEnquiries
         ? db().execute<{ total: string; won: string; converted: string }>(sql`
@@ -272,12 +279,21 @@ export function createReportsRepository(
         : Promise.resolve({ rows: [] }),
 
       perms.canReadMachines
-        ? db().execute<{ active_count: string; running_count: string; breakdown_count: string }>(sql`
+        ? db().execute<{
+            active_count: string;
+            available_count: string;
+            running_count: string;
+            maintenance_count: string;
+            breakdown_count: string;
+          }>(sql`
             SELECT
               COUNT(*) FILTER (WHERE m.is_active = true AND m.status <> 'RETIRED')::text AS active_count,
+              COUNT(*) FILTER (WHERE m.is_active = true AND m.status = 'IDLE')::text AS available_count,
               COUNT(*) FILTER (WHERE m.is_active = true AND m.status = 'RUNNING')::text AS running_count,
+              COUNT(*) FILTER (WHERE m.is_active = true AND m.status = 'MAINTENANCE')::text AS maintenance_count,
               COUNT(*) FILTER (WHERE m.is_active = true AND m.status = 'BREAKDOWN')::text AS breakdown_count
             FROM machines m
+            WHERE (${org.organizationId ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})` : sql`1 = 1`})
           `)
         : Promise.resolve({ rows: [] }),
 
@@ -409,6 +425,63 @@ export function createReportsRepository(
             `);
           })()
         : Promise.resolve({ rows: [] }),
+
+      perms.canReadProduction
+        ? (async () => {
+            const regRes = await db().execute<{ ok: boolean }>(
+              sql`SELECT to_regclass('public.production_work_orders') IS NOT NULL AS ok`,
+            );
+            if (!regRes.rows[0]?.ok) return { rows: [] };
+            const orgFilterWo = org.organizationId
+              ? sql`pwo.organization_id = ${org.organizationId}`
+              : sql`1 = 1`;
+            return db().execute<{
+              active_work_orders: string;
+              completed_good_qty: string;
+              awaiting_qc_operations: string;
+              production_scrap_qty: string;
+            }>(sql`
+              SELECT
+                COUNT(*) FILTER (WHERE pwo.status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD'))::text AS active_work_orders,
+                COALESCE(SUM(pwo.completed_good_qty), 0)::text AS completed_good_qty,
+                (
+                  SELECT COUNT(*)::text
+                  FROM work_order_operations wop
+                  WHERE (${org.organizationId ? sql`wop.organization_id = ${org.organizationId}` : sql`1 = 1`})
+                    AND wop.status = 'AWAITING_QC'
+                ) AS awaiting_qc_operations,
+                COALESCE(SUM(pwo.scrap_qty), 0)::text AS production_scrap_qty
+              FROM production_work_orders pwo
+              WHERE ${orgFilterWo}
+                AND ${tsDateFilter(sql`pwo.created_at`, org.timezone, filters.dateFrom, filters.dateTo)}
+            `);
+          })()
+        : Promise.resolve({ rows: [] }),
+
+      perms.canReadInventory
+        ? (async () => {
+            const regRes = await db().execute<{ ok: boolean }>(
+              sql`SELECT to_regclass('public.inventory_lots') IS NOT NULL AS ok`,
+            );
+            if (!regRes.rows[0]?.ok) return { rows: [] };
+            const orgFilterLot = org.organizationId
+              ? sql`l.organization_id = ${org.organizationId}`
+              : sql`1 = 1`;
+            const canVal = perms.isSuperAdmin || perms.permissionSet.has('inventory.valuation.read');
+            return db().execute<{
+              available_qty: string;
+              quarantined_qty: string;
+              total_valuation_inr: string;
+            }>(sql`
+              SELECT
+                COALESCE(SUM(l.available_qty), 0)::text AS available_qty,
+                COALESCE(SUM(l.quarantined_qty), 0)::text AS quarantined_qty,
+                ${canVal ? sql`COALESCE(SUM((l.available_qty + l.reserved_qty + l.quarantined_qty) * l.unit_cost_inr), 0)::text` : sql`'0'`} AS total_valuation_inr
+              FROM inventory_lots l
+              WHERE ${orgFilterLot}
+            `);
+          })()
+        : Promise.resolve({ rows: [] }),
     ]);
 
     const commercialMonthlyTrend: ReportTrendPoint[] = salesTrendRes.rows.map((r) => ({
@@ -437,6 +510,8 @@ export function createReportsRepository(
       maintenance: maintRow.rows[0] ?? null,
       people: peopleRow.rows[0] ?? null,
       quality: qualityRow.rows[0] ?? null,
+      production: productionRow.rows[0] ?? null,
+      inventory: inventoryRow.rows[0] ?? null,
       commercialMonthlyTrend,
       maintenanceMonthlyTrend,
     };
@@ -760,13 +835,17 @@ export function createReportsRepository(
           : Promise.resolve({ rows: [] }),
         db().execute<{
           active_machines: string;
+          available_count: string;
+          running_count: string;
           breakdown_count: string;
           downtime_mins: string;
           overdue_pm: string;
         }>(sql`
           SELECT
-            (SELECT COUNT(*)::text FROM machines m WHERE m.is_active = true AND m.status <> 'RETIRED') AS active_machines,
-            (SELECT COUNT(*)::text FROM machines m WHERE m.is_active = true AND m.status = 'BREAKDOWN') AS breakdown_count,
+            (SELECT COUNT(*)::text FROM machines m WHERE m.is_active = true AND m.status <> 'RETIRED' AND (${org.organizationId ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})` : sql`1 = 1`})) AS active_machines,
+            (SELECT COUNT(*)::text FROM machines m WHERE m.is_active = true AND m.status = 'IDLE' AND (${org.organizationId ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})` : sql`1 = 1`})) AS available_count,
+            (SELECT COUNT(*)::text FROM machines m WHERE m.is_active = true AND m.status = 'RUNNING' AND (${org.organizationId ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})` : sql`1 = 1`})) AS running_count,
+            (SELECT COUNT(*)::text FROM machines m WHERE m.is_active = true AND m.status = 'BREAKDOWN' AND (${org.organizationId ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})` : sql`1 = 1`})) AS breakdown_count,
             ${
               perms.canReadMaintenance
                 ? sql`(SELECT COALESCE(SUM(mmo.downtime_minutes), 0)::text FROM machine_maintenance_orders mmo WHERE ${tsDateFilter(sql`mmo.reported_at`, org.timezone, filters.dateFrom, filters.dateTo)})`
@@ -821,6 +900,78 @@ export function createReportsRepository(
       };
     }
 
+    if (categoryKey === 'production') {
+      const orgFilterWo = org.organizationId
+        ? sql`pwo.organization_id = ${org.organizationId}`
+        : sql`1 = 1`;
+      const [statusDist, priorityDist, totals] = await Promise.all([
+        db().execute<{ key: string; label: string; count: string }>(sql`
+          SELECT pwo.status::text AS key, pwo.status::text AS label, COUNT(*)::text AS count
+          FROM production_work_orders pwo
+          WHERE ${orgFilterWo}
+            AND ${tsDateFilter(sql`pwo.created_at`, org.timezone, filters.dateFrom, filters.dateTo)}
+          GROUP BY 1, 2
+          ORDER BY COUNT(*) DESC
+        `),
+        db().execute<{ key: string; label: string; count: string }>(sql`
+          SELECT pwo.priority::text AS key, pwo.priority::text AS label, COUNT(*)::text AS count
+          FROM production_work_orders pwo
+          WHERE ${orgFilterWo}
+            AND ${tsDateFilter(sql`pwo.created_at`, org.timezone, filters.dateFrom, filters.dateTo)}
+          GROUP BY 1, 2
+          ORDER BY COUNT(*) DESC
+        `),
+        db().execute<{
+          active_work_orders: string;
+          completed_good_qty: string;
+          awaiting_qc_operations: string;
+          production_scrap_qty: string;
+        }>(sql`
+          SELECT
+            COUNT(*) FILTER (WHERE pwo.status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD'))::text AS active_work_orders,
+            COALESCE(SUM(pwo.completed_good_qty), 0)::text AS completed_good_qty,
+            (
+              SELECT COUNT(*)::text FROM work_order_operations wop
+              WHERE (${org.organizationId ? sql`wop.organization_id = ${org.organizationId}` : sql`1 = 1`})
+                AND wop.status = 'AWAITING_QC'
+            ) AS awaiting_qc_operations,
+            COALESCE(SUM(pwo.scrap_qty), 0)::text AS production_scrap_qty
+          FROM production_work_orders pwo
+          WHERE ${orgFilterWo}
+            AND ${tsDateFilter(sql`pwo.created_at`, org.timezone, filters.dateFrom, filters.dateTo)}
+        `),
+      ]);
+
+      return {
+        org,
+        totals: totals.rows[0]!,
+        charts: [
+          {
+            chartKey: 'production_wo_status_dist',
+            title: 'Work Order Lifecycle Status',
+            subtitle: 'Authoritative Module 11 Work Orders across shop floor execution',
+            chartType: 'distribution' as const,
+            series: toDistribution(
+              statusDist.rows.map((r) => ({ key: r.key, label: r.label, count: toNumber(r.count) })),
+            ),
+          },
+          {
+            chartKey: 'production_wo_priority_dist',
+            title: 'Work Order Priority Distribution',
+            subtitle: 'Work orders grouped by scheduling priority',
+            chartType: 'distribution' as const,
+            series: toDistribution(
+              priorityDist.rows.map((r) => ({ key: r.key, label: r.label, count: toNumber(r.count) })),
+            ),
+          },
+        ],
+      };
+    }
+
+    if (categoryKey === 'inventory') {
+      return getInventoryCategorySummaryData(db(), org, perms, filters);
+    }
+
     if (categoryKey === 'quality') {
       const orgFilterQi = org.organizationId
         ? sql`qi.organization_id = ${org.organizationId}`
@@ -849,7 +1000,9 @@ export function createReportsRepository(
           total_accepted_qty: string;
           total_rework_qty: string;
           total_rejected_qty: string;
+          operator_scrap_qty: string;
           open_ncrs_count: string;
+          overdue_capas_count: string;
         }>(sql`
           SELECT
             COUNT(*) FILTER (WHERE qi.status IN ('PENDING', 'IN_PROGRESS', 'SUBMITTED'))::text AS pending_inspections_count,
@@ -867,10 +1020,22 @@ export function createReportsRepository(
             COALESCE(SUM(qi.rework_qty), 0)::text AS total_rework_qty,
             COALESCE(SUM(qi.rejected_qty), 0)::text AS total_rejected_qty,
             (
+              SELECT COALESCE(SUM(qp.operator_rejected_qty), 0)::text
+              FROM qc_production_phases qp
+              WHERE (${org.organizationId ? sql`qp.organization_id = ${org.organizationId}` : sql`1 = 1`})
+                AND ${tsDateFilter(sql`qp.created_at`, org.timezone, filters.dateFrom, filters.dateTo)}
+            ) AS operator_scrap_qty,
+            (
               SELECT COUNT(*)::text FROM quality_ncrs ncr
               WHERE (${org.organizationId ? sql`ncr.organization_id = ${org.organizationId}` : sql`1 = 1`})
                 AND ncr.status <> 'CLOSED'
-            ) AS open_ncrs_count
+            ) AS open_ncrs_count,
+            (
+              SELECT COUNT(*)::text FROM quality_capas qc
+              WHERE (${org.organizationId ? sql`qc.organization_id = ${org.organizationId}` : sql`1 = 1`})
+                AND qc.status IN ('OPEN', 'IN_PROGRESS', 'PENDING_VERIFICATION', 'INEFFECTIVE')
+                AND qc.target_date < (NOW() AT TIME ZONE ${org.timezone})::date
+            ) AS overdue_capas_count
           FROM quality_inspections qi
           WHERE ${orgFilterQi}
             AND ${tsDateFilter(sql`qi.created_at`, org.timezone, filters.dateFrom, filters.dateTo)}
@@ -1037,12 +1202,46 @@ export function createReportsRepository(
     reportKey: ActiveReportKey,
     filters: ReportFilterInput,
     overrideLimit?: number,
+    perms?: ResolvedReportActorPermissions,
   ): Promise<{
     organizationName: string;
     rows: ReportTableRow[];
     meta: PaginationMeta;
   }> {
     const org = await resolveOrganizationContext();
+    if (INVENTORY_REPORT_KEYS.has(reportKey)) {
+      const effectivePerms: ResolvedReportActorPermissions = perms ?? {
+        userId: 'system',
+        isSuperAdmin: true,
+        permissionSet: new Set(['*']),
+        canReadAnalytics: true,
+        canExportAnalytics: true,
+        canReadEmployees: true,
+        canReadCustomers: true,
+        canReadEnquiries: true,
+        canReadRfqs: true,
+        canReadQuotations: true,
+        canReadSalesOrders: true,
+        canReadCosting: true,
+        canReadEngineering: true,
+        canReadRouting: true,
+        canReadBom: true,
+        canReadMachines: true,
+        canReadMaintenance: true,
+        canReadVendors: true,
+        canReadRawMaterials: true,
+        canReadParts: true,
+        canReadShifts: true,
+        canReadShiftCalendars: true,
+        canReadShiftAssignments: true,
+        canReadSkills: true,
+        canReadProduction: true,
+        canReadQuality: true,
+        canReadInventory: true,
+        canReadFinance: true,
+      };
+      return queryInventoryReportRows(db(), org, effectivePerms, reportKey, filters, overrideLimit);
+    }
     const limit = overrideLimit ?? filters.limit;
     const offset = overrideLimit ? 0 : (filters.page - 1) * limit;
     const searchPat = filters.search ? `%${escapeLikePattern(filters.search)}%` : null;
@@ -1717,7 +1916,12 @@ export function createReportsRepository(
         filters.sortBy === 'status'
           ? sql`m.status ${dirSql}`
           : sql`m.machine_code ${dirSql}`;
-      const conds: SQL[] = [sql`m.is_active = true`];
+      const conds: SQL[] = [
+        sql`m.is_active = true`,
+        org.organizationId
+          ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})`
+          : sql`1 = 1`,
+      ];
       if (filters.machineId) conds.push(sql`m.id = ${filters.machineId}::uuid`);
       if (filters.status) conds.push(sql`m.status::text = ${filters.status}`);
       if (searchPat) {
@@ -1743,6 +1947,307 @@ export function createReportsRepository(
           JOIN machine_categories mc ON mc.id = m.category_id
           WHERE ${whereSql}
           ORDER BY ${sortExpr}, m.id ASC
+          LIMIT ${limit} OFFSET ${offset}
+        `),
+      ]);
+      return {
+        organizationName: org.organizationName,
+        rows: rowsRes.rows,
+        meta: toMeta(filters.page, limit, toNumber(cntRes.rows[0]?.total)),
+      };
+    }
+
+    if (reportKey === 'machine_availability') {
+      const conds: SQL[] = [
+        org.organizationId
+          ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})`
+          : sql`1 = 1`,
+      ];
+      if (filters.machineId) conds.push(sql`m.id = ${filters.machineId}::uuid`);
+      if (filters.status) conds.push(sql`m.status::text = ${filters.status}`);
+      if (searchPat) {
+        conds.push(sql`(m.machine_code ILIKE ${searchPat} OR m.machine_name ILIKE ${searchPat} OR mc.name ILIKE ${searchPat})`);
+      }
+      const whereSql = sql.join(conds, sql` AND `);
+
+      const [cntRes, rowsRes] = await Promise.all([
+        db().execute<{ total: string }>(sql`
+          SELECT COUNT(*)::text AS total FROM machines m JOIN machine_categories mc ON mc.id = m.category_id WHERE ${whereSql}
+        `),
+        db().execute<ReportTableRow>(sql`
+          SELECT
+            m.id::text AS id,
+            m.machine_code AS "machineCode",
+            m.machine_name AS "machineName",
+            mc.name AS "categoryName",
+            CASE
+              WHEN m.status = 'RETIRED' THEN 'RETIRED'
+              WHEN m.is_active = false THEN 'INACTIVE'
+              WHEN m.status = 'BREAKDOWN' THEN 'BREAKDOWN'
+              WHEN m.status = 'MAINTENANCE' THEN 'MAINTENANCE'
+              WHEN EXISTS (SELECT 1 FROM machine_maintenance_orders mmo WHERE mmo.machine_id = m.id AND mmo.blocking_hold_active = true) THEN 'MAINTENANCE'
+              WHEN m.status = 'RUNNING' THEN 'RUNNING'
+              ELSE 'AVAILABLE'
+            END AS "availabilityStatus",
+            COALESCE((
+              SELECT pwo.work_order_number || ' Op #' || op.operation_sequence
+              FROM work_order_operations op
+              JOIN production_work_orders pwo ON pwo.id = op.work_order_id
+              WHERE op.assigned_machine_id = m.id
+                AND op.status = 'IN_PROGRESS'
+                AND pwo.status IN ('RELEASED', 'IN_PROGRESS')
+              LIMIT 1
+            ), '—') AS "activeWorkOrder",
+            (SELECT COUNT(*)::int FROM machine_maintenance_orders mmo WHERE mmo.machine_id = m.id AND mmo.blocking_hold_active = true) AS "activeHolds",
+            (SELECT COUNT(*)::int FROM machine_downtime_logs mdl WHERE mdl.machine_id = m.id AND mdl.status = 'OPEN') AS "openDowntimeCount"
+          FROM machines m
+          JOIN machine_categories mc ON mc.id = m.category_id
+          WHERE ${whereSql}
+          ORDER BY m.machine_code ASC
+          LIMIT ${limit} OFFSET ${offset}
+        `),
+      ]);
+      return {
+        organizationName: org.organizationName,
+        rows: rowsRes.rows,
+        meta: toMeta(filters.page, limit, toNumber(cntRes.rows[0]?.total)),
+      };
+    }
+
+    if (reportKey === 'machine_utilization') {
+      const conds: SQL[] = [
+        sql`m.is_active = true`,
+        org.organizationId
+          ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})`
+          : sql`1 = 1`,
+      ];
+      if (filters.machineId) conds.push(sql`m.id = ${filters.machineId}::uuid`);
+      if (searchPat) conds.push(sql`(m.machine_code ILIKE ${searchPat} OR m.machine_name ILIKE ${searchPat})`);
+      const whereSql = sql.join(conds, sql` AND `);
+
+      const [cntRes, rowsRes] = await Promise.all([
+        db().execute<{ total: string }>(sql`
+          SELECT COUNT(*)::text AS total FROM machines m WHERE ${whereSql}
+        `),
+        db().execute<ReportTableRow>(sql`
+          WITH entry_agg AS (
+            SELECT
+              wpe.machine_id,
+              COALESCE(SUM(wpe.run_minutes), 0)::int AS run_minutes,
+              COALESCE(SUM(wpe.setup_minutes), 0)::int AS setup_minutes,
+              COALESCE(SUM(wpe.downtime_minutes), 0)::int AS entry_downtime_minutes
+            FROM work_order_production_entries wpe
+            WHERE ${dateColFilter(sql`wpe.production_date`, filters.dateFrom, filters.dateTo)}
+              AND (${org.organizationId ? sql`wpe.organization_id = ${org.organizationId}` : sql`1 = 1`})
+            GROUP BY wpe.machine_id
+          ),
+          dt_agg AS (
+            SELECT
+              mdl.machine_id,
+              COALESCE(SUM(mdl.duration_minutes), 0)::int AS controlled_downtime_minutes
+            FROM machine_downtime_logs mdl
+            WHERE ${dateColFilter(sql`mdl.shift_production_date`, filters.dateFrom, filters.dateTo)}
+              AND (${org.organizationId ? sql`(mdl.organization_id IS NULL OR mdl.organization_id = ${org.organizationId})` : sql`1 = 1`})
+            GROUP BY mdl.machine_id
+          )
+          SELECT
+            m.id::text AS id,
+            m.machine_code AS "machineCode",
+            m.machine_name AS "machineName",
+            COALESCE(e.run_minutes, 0) AS "runMinutes",
+            COALESCE(e.setup_minutes, 0) AS "setupMinutes",
+            GREATEST(COALESCE(d.controlled_downtime_minutes, 0), COALESCE(e.entry_downtime_minutes, 0)) AS "downtimeMinutes",
+            CASE
+              WHEN (COALESCE(e.run_minutes, 0) + COALESCE(e.setup_minutes, 0) + GREATEST(COALESCE(d.controlled_downtime_minutes, 0), COALESCE(e.entry_downtime_minutes, 0))) > 0
+                THEN to_char(ROUND((COALESCE(e.run_minutes, 0)::numeric / (COALESCE(e.run_minutes, 0) + COALESCE(e.setup_minutes, 0) + GREATEST(COALESCE(d.controlled_downtime_minutes, 0), COALESCE(e.entry_downtime_minutes, 0)))) * 100, 1), 'FM990.0') || '%'
+              ELSE 'UNAVAILABLE'
+            END AS "utilizationPct"
+          FROM machines m
+          LEFT JOIN entry_agg e ON e.machine_id = m.id
+          LEFT JOIN dt_agg d ON d.machine_id = m.id
+          WHERE ${whereSql}
+          ORDER BY "runMinutes" DESC, m.machine_code ASC
+          LIMIT ${limit} OFFSET ${offset}
+        `),
+      ]);
+      return {
+        organizationName: org.organizationName,
+        rows: rowsRes.rows,
+        meta: toMeta(filters.page, limit, toNumber(cntRes.rows[0]?.total)),
+      };
+    }
+
+    if (reportKey === 'machine_downtime_analysis') {
+      const conds: SQL[] = [
+        dateColFilter(sql`mdl.shift_production_date`, filters.dateFrom, filters.dateTo),
+        org.organizationId
+          ? sql`(mdl.organization_id IS NULL OR mdl.organization_id = ${org.organizationId})`
+          : sql`1 = 1`,
+      ];
+      if (filters.machineId) conds.push(sql`mdl.machine_id = ${filters.machineId}::uuid`);
+      if (filters.status) conds.push(sql`mdl.status::text = ${filters.status}`);
+      if (searchPat) {
+        conds.push(sql`(mdl.downtime_number ILIKE ${searchPat} OR m.machine_code ILIKE ${searchPat} OR mdl.reason_detail ILIKE ${searchPat})`);
+      }
+      const whereSql = sql.join(conds, sql` AND `);
+
+      const [cntRes, rowsRes] = await Promise.all([
+        db().execute<{ total: string }>(sql`
+          SELECT COUNT(*)::text AS total
+          FROM machine_downtime_logs mdl
+          JOIN machines m ON m.id = mdl.machine_id
+          WHERE ${whereSql}
+        `),
+        db().execute<ReportTableRow>(sql`
+          SELECT
+            mdl.id::text AS id,
+            mdl.machine_id::text AS "machineId",
+            mdl.downtime_number AS "downtimeNumber",
+            m.machine_code AS "machineCode",
+            mdl.category::text AS category,
+            mdl.status::text AS status,
+            COALESCE(mdl.shift_code_snapshot, '—') AS "shiftCodeSnapshot",
+            mdl.shift_production_date::text AS "shiftProductionDate",
+            mdl.duration_minutes AS "durationMinutes",
+            COALESCE(pwo.work_order_number, '—') AS "workOrderNumber"
+          FROM machine_downtime_logs mdl
+          JOIN machines m ON m.id = mdl.machine_id
+          LEFT JOIN production_work_orders pwo ON pwo.id = mdl.work_order_id
+          WHERE ${whereSql}
+          ORDER BY mdl.started_at DESC, mdl.id ASC
+          LIMIT ${limit} OFFSET ${offset}
+        `),
+      ]);
+      return {
+        organizationName: org.organizationName,
+        rows: rowsRes.rows,
+        meta: toMeta(filters.page, limit, toNumber(cntRes.rows[0]?.total)),
+      };
+    }
+
+    if (reportKey === 'machine_production_output' || reportKey === 'machine_expected_vs_actual') {
+      const conds: SQL[] = [
+        sql`m.is_active = true`,
+        org.organizationId
+          ? sql`(m.organization_id IS NULL OR m.organization_id = ${org.organizationId})`
+          : sql`1 = 1`,
+      ];
+      if (filters.machineId) conds.push(sql`m.id = ${filters.machineId}::uuid`);
+      if (searchPat) conds.push(sql`(m.machine_code ILIKE ${searchPat} OR m.machine_name ILIKE ${searchPat})`);
+      const whereSql = sql.join(conds, sql` AND `);
+
+      const [cntRes, rowsRes] = await Promise.all([
+        db().execute<{ total: string }>(sql`
+          SELECT COUNT(*)::text AS total FROM machines m WHERE ${whereSql}
+        `),
+        db().execute<ReportTableRow>(sql`
+          WITH entry_stats AS (
+            SELECT
+              wpe.machine_id,
+              COALESCE(SUM(wpe.good_qty), 0) AS produced_good_qty,
+              COALESCE(SUM(wpe.scrap_qty), 0) AS operator_scrap_qty,
+              COALESCE(SUM(wpe.run_minutes), 0)::int AS run_minutes,
+              SUM(
+                CASE
+                  WHEN op.cycle_time_snapshot IS NOT NULL AND op.cycle_time_snapshot > 0 AND wpe.run_minutes > 0 THEN
+                    wpe.run_minutes::numeric / (
+                      CASE
+                        WHEN op.time_unit_snapshot = 'SECONDS' THEN op.cycle_time_snapshot / 60.0
+                        WHEN op.time_unit_snapshot = 'HOURS' THEN op.cycle_time_snapshot * 60.0
+                        ELSE op.cycle_time_snapshot
+                      END
+                    )
+                  ELSE NULL
+                END
+              ) AS expected_output_qty
+            FROM work_order_production_entries wpe
+            JOIN work_order_operations op ON op.id = wpe.operation_id
+            WHERE ${dateColFilter(sql`wpe.production_date`, filters.dateFrom, filters.dateTo)}
+              AND (${org.organizationId ? sql`wpe.organization_id = ${org.organizationId}` : sql`1 = 1`})
+            GROUP BY wpe.machine_id
+          ),
+          op_qc_stats AS (
+            SELECT
+              op.assigned_machine_id AS machine_id,
+              COALESCE(SUM(op.qc_accepted_qty), 0) AS qc_accepted_qty,
+              COALESCE(SUM(op.qc_rework_qty), 0) AS qc_rework_qty,
+              COALESCE(SUM(op.qc_rejected_qty), 0) AS qc_rejected_qty,
+              COALESCE(SUM(op.qc_held_qty), 0) AS qc_held_qty
+            FROM work_order_operations op
+            WHERE op.assigned_machine_id IS NOT NULL
+              AND (${org.organizationId ? sql`op.organization_id = ${org.organizationId}` : sql`1 = 1`})
+            GROUP BY op.assigned_machine_id
+          )
+          SELECT
+            m.id::text AS id,
+            m.machine_code AS "machineCode",
+            m.machine_name AS "machineName",
+            COALESCE(es.run_minutes, 0) AS "runMinutes",
+            COALESCE(es.produced_good_qty, 0)::numeric(14,3)::text AS "producedGoodQty",
+            COALESCE(es.operator_scrap_qty, 0)::numeric(14,3)::text AS "operatorScrapQty",
+            COALESCE(oqs.qc_accepted_qty, 0)::numeric(14,3)::text AS "qcAcceptedQty",
+            COALESCE(oqs.qc_rework_qty, 0)::numeric(14,3)::text AS "qcReworkQty",
+            COALESCE(oqs.qc_rejected_qty, 0)::numeric(14,3)::text AS "qcRejectedQty",
+            COALESCE(oqs.qc_held_qty, 0)::numeric(14,3)::text AS "qcHeldQty",
+            CASE
+              WHEN es.expected_output_qty IS NOT NULL THEN ROUND(es.expected_output_qty, 3)::text
+              ELSE 'UNAVAILABLE'
+            END AS "expectedOutputQty",
+            CASE
+              WHEN es.expected_output_qty IS NOT NULL THEN ROUND(COALESCE(es.produced_good_qty, 0) - es.expected_output_qty, 3)::text
+              ELSE 'UNAVAILABLE'
+            END AS "varianceQty"
+          FROM machines m
+          LEFT JOIN entry_stats es ON es.machine_id = m.id
+          LEFT JOIN op_qc_stats oqs ON oqs.machine_id = m.id
+          WHERE ${whereSql}
+          ORDER BY m.machine_code ASC
+          LIMIT ${limit} OFFSET ${offset}
+        `),
+      ]);
+      return {
+        organizationName: org.organizationName,
+        rows: rowsRes.rows,
+        meta: toMeta(filters.page, limit, toNumber(cntRes.rows[0]?.total)),
+      };
+    }
+
+    if (reportKey === 'machine_breakdown_history') {
+      const conds: SQL[] = [
+        sql`mmo.maintenance_type = 'CORRECTIVE'`,
+        tsDateFilter(sql`mmo.reported_at`, org.timezone, filters.dateFrom, filters.dateTo),
+        org.organizationId
+          ? sql`(mmo.organization_id IS NULL OR mmo.organization_id = ${org.organizationId})`
+          : sql`1 = 1`,
+      ];
+      if (filters.machineId) conds.push(sql`mmo.machine_id = ${filters.machineId}::uuid`);
+      if (filters.status) conds.push(sql`mmo.status::text = ${filters.status}`);
+      if (searchPat) {
+        conds.push(sql`(mmo.ticket_number ILIKE ${searchPat} OR m.machine_code ILIKE ${searchPat} OR mmo.title ILIKE ${searchPat})`);
+      }
+      const whereSql = sql.join(conds, sql` AND `);
+
+      const [cntRes, rowsRes] = await Promise.all([
+        db().execute<{ total: string }>(sql`
+          SELECT COUNT(*)::text AS total
+          FROM machine_maintenance_orders mmo
+          JOIN machines m ON m.id = mmo.machine_id
+          WHERE ${whereSql}
+        `),
+        db().execute<ReportTableRow>(sql`
+          SELECT
+            mmo.id::text AS id,
+            mmo.ticket_number AS "ticketNumber",
+            m.machine_code AS "machineCode",
+            mmo.severity::text AS severity,
+            mmo.status::text AS status,
+            mmo.title AS title,
+            mmo.downtime_minutes AS "downtimeMinutes",
+            to_char((mmo.reported_at AT TIME ZONE ${org.timezone})::date, 'YYYY-MM-DD') AS "reportedAt"
+          FROM machine_maintenance_orders mmo
+          JOIN machines m ON m.id = mmo.machine_id
+          WHERE ${whereSql}
+          ORDER BY mmo.reported_at DESC, mmo.id ASC
           LIMIT ${limit} OFFSET ${offset}
         `),
       ]);
@@ -2050,6 +2555,106 @@ export function createReportsRepository(
       };
     }
 
+
+    if (reportKey === 'production_work_order_register') {
+      const orgFilterWo = org.organizationId
+        ? sql`pwo.organization_id = ${org.organizationId}`
+        : sql`1 = 1`;
+      const conds: SQL[] = [
+        orgFilterWo,
+        tsDateFilter(sql`pwo.created_at`, org.timezone, filters.dateFrom, filters.dateTo),
+      ];
+      if (filters.status) conds.push(sql`pwo.status::text = ${filters.status}`);
+      if (searchPat) {
+        conds.push(
+          sql`(pwo.work_order_number ILIKE ${searchPat} OR pwo.part_number_snapshot ILIKE ${searchPat} OR COALESCE(pwo.sales_order_number_snapshot, '') ILIKE ${searchPat})`,
+        );
+      }
+      const whereSql = sql.join(conds, sql` AND `);
+
+      const [cntRes, rowsRes] = await Promise.all([
+        db().execute<{ total: string }>(sql`
+          SELECT COUNT(*)::text AS total FROM production_work_orders pwo WHERE ${whereSql}
+        `),
+        db().execute<ReportTableRow>(sql`
+          SELECT
+            pwo.id::text AS id,
+            pwo.work_order_number AS "workOrderNumber",
+            pwo.part_number_snapshot AS "partNumber",
+            COALESCE(pwo.sales_order_number_snapshot, 'Stock / Internal') AS "salesOrderNumber",
+            (pwo.routing_code_snapshot || ' v' || pwo.routing_revision_number_snapshot) AS "routingCode",
+            pwo.planned_qty::float AS "plannedQty",
+            pwo.completed_good_qty::float AS "completedGoodQty",
+            pwo.rework_qty::float AS "reworkQty",
+            pwo.scrap_qty::float AS "scrapQty",
+            pwo.status::text AS status,
+            to_char((pwo.created_at AT TIME ZONE ${org.timezone})::date, 'YYYY-MM-DD') AS "createdAt"
+          FROM production_work_orders pwo
+          WHERE ${whereSql}
+          ORDER BY pwo.created_at ${dirSql}, pwo.id ASC
+          LIMIT ${limit} OFFSET ${offset}
+        `),
+      ]);
+      return {
+        organizationName: org.organizationName,
+        rows: rowsRes.rows,
+        meta: toMeta(filters.page, limit, toNumber(cntRes.rows[0]?.total)),
+      };
+    }
+
+    if (reportKey === 'production_shop_floor_entries') {
+      const orgFilterEnt = org.organizationId
+        ? sql`pe.organization_id = ${org.organizationId}`
+        : sql`1 = 1`;
+      const conds: SQL[] = [
+        orgFilterEnt,
+        dateColFilter(sql`pe.production_date`, filters.dateFrom, filters.dateTo),
+      ];
+      if (filters.machineId) conds.push(sql`pe.machine_id = ${filters.machineId}::uuid`);
+      if (searchPat) {
+        conds.push(
+          sql`(pe.entry_number ILIKE ${searchPat} OR pwo.work_order_number ILIKE ${searchPat} OR wop.operation_code ILIKE ${searchPat})`,
+        );
+      }
+      const whereSql = sql.join(conds, sql` AND `);
+
+      const [cntRes, rowsRes] = await Promise.all([
+        db().execute<{ total: string }>(sql`
+          SELECT COUNT(*)::text AS total
+          FROM work_order_production_entries pe
+          INNER JOIN production_work_orders pwo ON pwo.id = pe.work_order_id
+          INNER JOIN work_order_operations wop ON wop.id = pe.operation_id
+          WHERE ${whereSql}
+        `),
+        db().execute<ReportTableRow>(sql`
+          SELECT
+            pe.id::text AS id,
+            pe.work_order_id::text AS "workOrderId",
+            pe.entry_number AS "entryNumber",
+            pwo.work_order_number AS "workOrderNumber",
+            wop.operation_code AS "operationCode",
+            COALESCE(m.machine_code, 'Unassigned') AS "machineCode",
+            COALESCE(pe.shift_code_snapshot, '—') AS "shiftCode",
+            pe.good_qty::float AS "goodQty",
+            pe.scrap_qty::float AS "scrapQty",
+            pe.run_minutes AS "runMinutes",
+            pe.downtime_minutes AS "downtimeMinutes",
+            to_char(pe.production_date, 'YYYY-MM-DD') AS "productionDate"
+          FROM work_order_production_entries pe
+          INNER JOIN production_work_orders pwo ON pwo.id = pe.work_order_id
+          INNER JOIN work_order_operations wop ON wop.id = pe.operation_id
+          LEFT JOIN machines m ON m.id = pe.machine_id
+          WHERE ${whereSql}
+          ORDER BY pe.recorded_at ${dirSql}, pe.id ASC
+          LIMIT ${limit} OFFSET ${offset}
+        `),
+      ]);
+      return {
+        organizationName: org.organizationName,
+        rows: rowsRes.rows,
+        meta: toMeta(filters.page, limit, toNumber(cntRes.rows[0]?.total)),
+      };
+    }
 
     if (reportKey === 'quality_inspection_register') {
       const orgFilterQi = org.organizationId

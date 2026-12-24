@@ -1,19 +1,27 @@
 import { and, asc, eq } from 'drizzle-orm';
-import { schema, withTransaction } from '../../database/index.js';
+import { schema, withTransaction, type DatabaseTransaction } from '../../database/index.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { auditLogService } from '../audit/auditLog.service.js';
-import { allocateQualityDocumentNumber, notifyQualityApprovers } from './quality.helpers.js';
+import { syncModule11FromQualityTx } from '../production/productionSync.js';
+import {
+  allocateQualityDocumentNumber,
+  notifyQualityApprovers,
+  syncWorkOrderCompletionIfAccounted,
+} from './quality.helpers.js';
 import { qualityRepository } from './quality.repository.js';
 import { formatQty3, roundQty3, toFiniteNumber } from './qualityToleranceEngine.js';
 import type {
+  Module8Module11IntegrationContract,
   PhasePlanSnapshot,
   QcCheckpointType,
   QcHeldResolutionType,
   QualityActorContext,
+  QualityOwnershipMode,
   WorkOrderPhasePlanInput,
 } from './quality.types.js';
 
 const {
+  productionWorkOrders,
   qcFinishedGoodsEligibility,
   qcHeldQtyResolutions,
   qcPhaseHandovers,
@@ -23,7 +31,46 @@ const {
   qualityInspections,
   qualityRejections,
   qualityReworkOrders,
+  workOrderOperations,
 } = schema;
+
+async function assertAuthoritativeWorkOrderAllowsExecution(
+  tx: DatabaseTransaction,
+  wo: typeof qcProductionWorkOrders.$inferSelect,
+  phase: typeof qcProductionPhases.$inferSelect,
+) {
+  if (wo.ownershipMode !== 'MODULE_11_AUTHORITATIVE' || !wo.authoritativeWorkOrderId) {
+    return;
+  }
+  const [authWo] = await tx
+    .select({ status: productionWorkOrders.status, workOrderNumber: productionWorkOrders.workOrderNumber })
+    .from(productionWorkOrders)
+    .where(eq(productionWorkOrders.id, wo.authoritativeWorkOrderId))
+    .limit(1);
+  if (!authWo) {
+    throw ApiError.conflict('Linked Module 11 authoritative Work Order was not found');
+  }
+  const allowedStatuses = wo.parentWorkOrderId
+    ? ['RELEASED', 'IN_PROGRESS', 'COMPLETED']
+    : ['RELEASED', 'IN_PROGRESS'];
+  if (!allowedStatuses.includes(authWo.status)) {
+    throw ApiError.conflict(
+      `Authoritative Work Order ${authWo.workOrderNumber} is in status ${authWo.status} and blocks stage execution`,
+    );
+  }
+  if (!wo.parentWorkOrderId && phase.authoritativeWoOperationId) {
+    const [authOp] = await tx
+      .select({ status: workOrderOperations.status, operationCode: workOrderOperations.operationCode })
+      .from(workOrderOperations)
+      .where(eq(workOrderOperations.id, phase.authoritativeWoOperationId))
+      .limit(1);
+    if (authOp && ['LOCKED', 'ON_HOLD', 'CANCELLED'].includes(authOp.status)) {
+      throw ApiError.conflict(
+        `Authoritative operation ${authOp.operationCode} is in status ${authOp.status} and blocks stage execution`,
+      );
+    }
+  }
+}
 
 export function createQualityProductionBridgeService() {
   return {
@@ -75,14 +122,42 @@ export function createQualityProductionBridgeService() {
         lotNumber?: string | null;
         uom: string;
         plannedQty: number;
+        workOrderNumberOverride?: string | null;
+        initialStatus?: 'PLANNED' | 'IN_PROGRESS';
+        releaseFirstPhase?: boolean;
         authoritativeWorkOrderId?: string | null;
         authoritativeRoutingId?: string | null;
         notes?: string | null;
         phases: WorkOrderPhasePlanInput[];
       },
+      outerTx?: DatabaseTransaction,
     ) {
-      return withTransaction(async (tx) => {
+      const run = async (tx: DatabaseTransaction) => {
         const org = await qualityRepository.resolveOrganizationScope(actor.organizationId, tx);
+
+        if (input.authoritativeWorkOrderId) {
+          const [authWo] = await tx
+            .select({
+              id: productionWorkOrders.id,
+              qcWorkOrderId: productionWorkOrders.qcWorkOrderId,
+            })
+            .from(productionWorkOrders)
+            .where(
+              and(
+                eq(productionWorkOrders.id, input.authoritativeWorkOrderId),
+                eq(productionWorkOrders.organizationId, org.id),
+              ),
+            )
+            .limit(1);
+          if (!authWo) {
+            throw ApiError.notFound('Referenced Module 11 authoritative Work Order not found');
+          }
+          if (!outerTx && authWo.qcWorkOrderId) {
+            throw ApiError.conflict(
+              'Authoritative Module 11 Work Order already has a linked Quality Control plan; manage execution via /api/v1/production/work-orders',
+            );
+          }
+        }
 
         const sortedPhases = [...input.phases].sort((a, b) => a.phaseNumber - b.phaseNumber);
         const phaseNumbers = new Set<number>();
@@ -119,7 +194,9 @@ export function createQualityProductionBridgeService() {
           throw ApiError.badRequest('Work order must mark the highest-numbered phase as isFinalPhase=true');
         }
 
-        const workOrderNumber = await allocateQualityDocumentNumber('WORK_ORDER', tx);
+        const workOrderNumber =
+          input.workOrderNumberOverride ??
+          (await allocateQualityDocumentNumber('WORK_ORDER', tx));
         const [wo] = await tx
           .insert(qcProductionWorkOrders)
           .values({
@@ -137,7 +214,7 @@ export function createQualityProductionBridgeService() {
             ownershipMode: input.authoritativeWorkOrderId ? 'MODULE_11_AUTHORITATIVE' : 'TRANSITIONAL_BRIDGE',
             authoritativeWorkOrderId: input.authoritativeWorkOrderId ?? null,
             authoritativeRoutingId: input.authoritativeRoutingId ?? null,
-            status: 'PLANNED',
+            status: input.initialStatus ?? 'PLANNED',
             notes: input.notes ?? null,
             createdBy: actor.userId,
             updatedBy: actor.userId,
@@ -147,6 +224,11 @@ export function createQualityProductionBridgeService() {
         const createdPhases = [];
         for (let idx = 0; idx < sortedPhases.length; idx += 1) {
           const ph = sortedPhases[idx];
+          if (ph.isQcRequired === false) {
+            throw ApiError.badRequest(
+              `Phase ${ph.phaseNumber} (${ph.phaseCode}) cannot disable mandatory Quality Control verification`,
+            );
+          }
           if (ph.machineId) {
             const mach = await qualityRepository.findMachineAvailability(ph.machineId, tx);
             if (!mach.isActive || mach.status === 'RETIRED') {
@@ -166,6 +248,7 @@ export function createQualityProductionBridgeService() {
           );
 
           const isFirst = idx === 0;
+          const releaseFirst = isFirst && (input.releaseFirstPhase ?? true);
           const [createdPhase] = await tx
             .insert(qcProductionPhases)
             .values({
@@ -178,13 +261,13 @@ export function createQualityProductionBridgeService() {
               qualityGateId: ph.qualityGateId ?? null,
               checkpointType: ph.checkpointType,
               inspectionPlanSnapshotJson: planSnap,
-              eligibleInputQty: isFirst ? formatQty3(input.plannedQty) : '0.000',
-              status: isFirst ? 'RELEASED_TO_PRODUCTION' : 'LOCKED',
-              isQcRequired: ph.isQcRequired ?? true,
+              eligibleInputQty: releaseFirst ? formatQty3(input.plannedQty) : '0.000',
+              status: releaseFirst ? 'RELEASED_TO_PRODUCTION' : 'LOCKED',
+              isQcRequired: true,
               isFinalPhase: ph.isFinalPhase,
               authoritativeRoutingOperationId: ph.authoritativeRoutingOperationId ?? null,
               authoritativeWoOperationId: ph.authoritativeWoOperationId ?? null,
-              releasedAt: isFirst ? new Date() : null,
+              releasedAt: releaseFirst ? new Date() : null,
             })
             .returning();
 
@@ -237,7 +320,8 @@ export function createQualityProductionBridgeService() {
         );
 
         return { workOrder: wo, phases: createdPhases };
-      });
+      };
+      return outerTx ? run(outerTx) : withTransaction(run);
     },
 
     async startPhaseStage(
@@ -259,6 +343,7 @@ export function createQualityProductionBridgeService() {
         const phaseIdx = allPhases.findIndex((p) => p.id === phaseId);
         if (phaseIdx === -1) throw ApiError.notFound('Production phase not found in work order');
         const phase = allPhases[phaseIdx];
+        await assertAuthoritativeWorkOrderAllowsExecution(tx, wo, phase);
 
         if (!['RELEASED_TO_PRODUCTION', 'IN_PROGRESS'].includes(phase.status)) {
           throw ApiError.conflict(
@@ -349,6 +434,8 @@ export function createQualityProductionBridgeService() {
             .where(eq(qcProductionWorkOrders.id, wo.id));
         }
 
+        await syncModule11FromQualityTx(tx, wo.id, actor.userId);
+
         return updatedStage;
       });
     },
@@ -369,8 +456,9 @@ export function createQualityProductionBridgeService() {
         const phaseIdx = allPhases.findIndex((p) => p.id === phaseId);
         if (phaseIdx === -1) throw ApiError.notFound('Production phase not found');
         const phase = allPhases[phaseIdx];
+        await assertAuthoritativeWorkOrderAllowsExecution(tx, wo, phase);
 
-        if (['LOCKED', 'AWAITING_QC', 'QC_FAILED'].includes(phase.status)) {
+        if (!['RELEASED_TO_PRODUCTION', 'IN_PROGRESS'].includes(phase.status)) {
           throw ApiError.conflict(`Phase ${phase.phaseNumber} is locked (${phase.status})`);
         }
 
@@ -405,6 +493,17 @@ export function createQualityProductionBridgeService() {
           .returning();
 
         const totalOpScrap = roundQty3(Number(phase.operatorRejectedQty) + operatorScrap);
+        const nextWoScrap = roundQty3(Number(wo.scrapQty) + operatorScrap);
+
+        if (operatorScrap > 0) {
+          await tx
+            .update(qcProductionWorkOrders)
+            .set({
+              scrapQty: formatQty3(nextWoScrap),
+              updatedAt: now,
+            })
+            .where(eq(qcProductionWorkOrders.id, wo.id));
+        }
 
         if (!stage.isFinalStage) {
           await tx
@@ -428,39 +527,12 @@ export function createQualityProductionBridgeService() {
             })
             .where(eq(qcProductionPhases.id, phase.id));
 
+          await syncWorkOrderCompletionIfAccounted(org.id, wo.id, tx);
+
           return { stage: completedStage, handover: null, inspection: null };
         }
 
         const nextPhase = allPhases[phaseIdx + 1] ?? null;
-
-        // Non-QC intermediate operation: release completed output directly without bypassing final QC
-        if (!phase.isQcRequired && !phase.isFinalPhase && nextPhase) {
-          const updatedReleased = roundQty3(Number(phase.qcReleasedQty) + outputGood);
-          await tx
-            .update(qcProductionPhases)
-            .set({
-              completedGoodQty: formatQty3(outputGood),
-              operatorRejectedQty: formatQty3(totalOpScrap),
-              qcReleasedQty: formatQty3(updatedReleased),
-              status: 'QC_PASSED',
-              lockedAt: now,
-              releasedAt: now,
-              updatedAt: now,
-            })
-            .where(eq(qcProductionPhases.id, phase.id));
-
-          await tx
-            .update(qcProductionPhases)
-            .set({
-              eligibleInputQty: formatQty3(roundQty3(Number(nextPhase.eligibleInputQty) + outputGood)),
-              status: nextPhase.status === 'LOCKED' ? 'RELEASED_TO_PRODUCTION' : nextPhase.status,
-              releasedAt: nextPhase.releasedAt ?? now,
-              updatedAt: now,
-            })
-            .where(eq(qcProductionPhases.id, nextPhase.id));
-
-          return { stage: completedStage, handover: null, inspection: null };
-        }
 
         await tx
           .update(qcProductionPhases)
@@ -554,6 +626,8 @@ export function createQualityProductionBridgeService() {
           tx,
         );
 
+        await syncModule11FromQualityTx(tx, wo.id, actor.userId);
+
         return { stage: completedStage, handover, inspection };
       });
     },
@@ -583,16 +657,52 @@ export function createQualityProductionBridgeService() {
           throw ApiError.conflict(`Rework order ${rw.reworkNumber} is already ${rw.status}`);
         }
 
+        const effectiveEmployeeId = input.assignedEmployeeId ?? rw.assignedEmployeeId ?? null;
+        let assignedEmpSummary: { employeeCode: string; name: string } | null = null;
+        if (effectiveEmployeeId) {
+          const emp = await qualityRepository.findOperationalEmployeeForAssignment(effectiveEmployeeId, tx);
+          if (!emp) throw ApiError.notFound('Assigned employee not found');
+          if (!emp.isActive || emp.employmentStatus !== 'ACTIVE') {
+            throw ApiError.conflict(
+              `Employee ${emp.employeeCode} is not active or eligible for rework assignment`,
+            );
+          }
+          assignedEmpSummary = {
+            employeeCode: emp.employeeCode,
+            name: `${emp.firstName} ${emp.lastName}`.trim(),
+          };
+        }
+
         const [updated] = await tx
           .update(qualityReworkOrders)
           .set({
             status: 'IN_PROGRESS',
-            assignedEmployeeId: input.assignedEmployeeId ?? rw.assignedEmployeeId,
+            assignedEmployeeId: effectiveEmployeeId,
             updatedBy: actor.userId,
             updatedAt: new Date(),
           })
           .where(eq(qualityReworkOrders.id, rw.id))
           .returning();
+
+        await auditLogService.record(
+          {
+            actorUserId: actor.userId,
+            action: 'QUALITY_REWORK_STARTED',
+            module: 'quality',
+            entityType: 'quality_rework_order',
+            entityId: rw.id,
+            previousValues: { status: rw.status, assignedEmployeeId: rw.assignedEmployeeId },
+            updatedValues: {
+              status: updated.status,
+              assignedEmployeeId: updated.assignedEmployeeId,
+              assignedEmployeeCode: assignedEmpSummary?.employeeCode ?? null,
+              assignedEmployeeName: assignedEmpSummary?.name ?? null,
+            },
+            ipAddress: actor.ipAddress,
+            userAgent: actor.userAgent,
+          },
+          tx,
+        );
 
         return updated;
       });
@@ -711,6 +821,10 @@ export function createQualityProductionBridgeService() {
                 updatedAt: now,
               })
               .where(eq(qcProductionWorkOrders.id, wo.id));
+
+            if (completedBatch <= 0) {
+              await syncWorkOrderCompletionIfAccounted(org.id, wo.id, tx);
+            }
           }
         }
 
@@ -781,6 +895,10 @@ export function createQualityProductionBridgeService() {
           },
           tx,
         );
+
+        if (wo) {
+          await syncModule11FromQualityTx(tx, wo.id, actor.userId);
+        }
 
         return { reworkOrder: updatedRw, reinspection, remainingReworkBalance: remainingAfter };
       });
@@ -861,6 +979,18 @@ export function createQualityProductionBridgeService() {
 
           resolvedTargetPhaseId = nextPhase.id;
           nextReleased = roundQty3(nextReleased + qty);
+
+          // Increment sourcePhase released qty BEFORE unlocking/increasing nextPhase eligibleInputQty
+          await tx
+            .update(qcProductionPhases)
+            .set({
+              qcHeldQty: formatQty3(nextHeld),
+              qcReleasedQty: formatQty3(nextReleased),
+              releasedAt: sourcePhase.releasedAt ?? now,
+              updatedAt: now,
+            })
+            .where(eq(qcProductionPhases.id, sourcePhase.id));
+
           await tx
             .update(qcProductionPhases)
             .set({
@@ -940,7 +1070,7 @@ export function createQualityProductionBridgeService() {
                 inspectionPlanSnapshotJson: tmpl.inspectionPlanSnapshotJson,
                 eligibleInputQty: isFirstDownstream ? formatQty3(qty) : '0.000',
                 status: isFirstDownstream ? 'RELEASED_TO_PRODUCTION' : 'LOCKED',
-                isQcRequired: tmpl.isQcRequired,
+                isQcRequired: true,
                 isFinalPhase: tmpl.isFinalPhase,
                 authoritativeRoutingOperationId: tmpl.authoritativeRoutingOperationId,
                 authoritativeWoOperationId: tmpl.authoritativeWoOperationId,
@@ -1020,6 +1150,10 @@ export function createQualityProductionBridgeService() {
           .where(eq(qcProductionPhases.id, sourcePhase.id))
           .returning();
 
+        if (input.resolutionType === 'SCRAP_HELD_QTY') {
+          await syncWorkOrderCompletionIfAccounted(org.id, wo.id, tx);
+        }
+
         const resolutionNumber = await allocateQualityDocumentNumber('QUALITY_HELD_RESOLUTION', tx);
         const [resolution] = await tx
           .insert(qcHeldQtyResolutions)
@@ -1062,6 +1196,8 @@ export function createQualityProductionBridgeService() {
           },
           tx,
         );
+
+        await syncModule11FromQualityTx(tx, wo.id, actor.userId);
 
         return { resolution, phase: updatedPhase, followUpWorkOrder: followUpWo };
       });
@@ -1183,6 +1319,36 @@ export function createQualityProductionBridgeService() {
 
         return { workOrderId, authorizedDispatchQty: dispatchQty, updatedRecordCount: updatedIds.length };
       });
+    },
+
+    // ---- Module 8 / Module 11 Authoritative Integration Adapter ----
+
+    async mapOperationRefToQualityPhase(params: {
+      organizationId: string;
+      workOrderId?: string | null;
+      authoritativeWoOperationId?: string | null;
+      authoritativeRoutingOperationId?: string | null;
+    }) {
+      const org = await qualityRepository.resolveOrganizationScope(params.organizationId);
+      return qualityRepository.findPhaseByAuthoritativeOperationRef(org.id, {
+        workOrderId: params.workOrderId,
+        authoritativeWoOperationId: params.authoritativeWoOperationId,
+        authoritativeRoutingOperationId: params.authoritativeRoutingOperationId,
+      });
+    },
+
+    createIntegrationContractAdapter(params: {
+      ownershipMode?: QualityOwnershipMode;
+      authoritativeWorkOrderId?: string | null;
+      authoritativeRoutingId?: string | null;
+    } = {}): Module8Module11IntegrationContract {
+      return {
+        ownershipMode: params.ownershipMode ?? 'TRANSITIONAL_BRIDGE',
+        authoritativeWorkOrderId: params.authoritativeWorkOrderId ?? null,
+        authoritativeRoutingId: params.authoritativeRoutingId ?? null,
+        mapOperationRefToQualityPhase: (lookupParams) =>
+          this.mapOperationRefToQualityPhase(lookupParams),
+      };
     },
   };
 }

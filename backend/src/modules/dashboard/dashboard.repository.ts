@@ -68,6 +68,23 @@ export interface DashboardSupplementaryAggregates {
     qc_required_operations: string;
     routing_ops_blocked_qc: string;
   } | null;
+  productionSummary: {
+    total_work_orders: string;
+    active_work_orders: string;
+    awaiting_qc_operations: string;
+    completed_good_qty: string;
+    scrap_qty: string;
+  } | null;
+  productionStatusSlice: ReportDistributionSlice[];
+  inventorySummary: {
+    configured_items: string;
+    available_qty: string;
+    reserved_qty: string;
+    quarantined_qty: string;
+    expired_on_hand_qty: string;
+    low_stock_items: string;
+    total_valuation_inr: string;
+  } | null;
 }
 
 export interface DashboardRepositoryContract {
@@ -139,6 +156,9 @@ export function createDashboardRepository(
         qualitySummaryRes,
         qualityDistRes,
         routingSummaryRes,
+        prodSummaryRes,
+        prodDistRes,
+        invSummaryRes,
       ] = await Promise.all([
         perms.canReadCustomers
           ? db().execute<{ total_active: string; new_in_period: string }>(sql`
@@ -444,6 +464,81 @@ export function createDashboardRepository(
                 } AS routing_ops_blocked_qc
             `)
           : Promise.resolve({ rows: [] }),
+
+        perms.canReadProduction &&
+        hasTbl('production_work_orders') &&
+        hasTbl('work_order_operations')
+          ? db().execute<{
+              total_work_orders: string;
+              active_work_orders: string;
+              awaiting_qc_operations: string;
+              completed_good_qty: string;
+              scrap_qty: string;
+            }>(sql`
+              SELECT
+                COUNT(*)::text AS total_work_orders,
+                COUNT(*) FILTER (WHERE pwo.status IN ('RELEASED', 'IN_PROGRESS', 'ON_HOLD'))::text AS active_work_orders,
+                (
+                  SELECT COUNT(*)::text
+                  FROM public.work_order_operations wop
+                  WHERE (${organizationId ? sql`wop.organization_id = ${organizationId}` : sql`1 = 1`})
+                    AND wop.status = 'AWAITING_QC'
+                ) AS awaiting_qc_operations,
+                COALESCE(SUM(pwo.completed_good_qty), 0)::text AS completed_good_qty,
+                COALESCE(SUM(pwo.scrap_qty), 0)::text AS scrap_qty
+              FROM public.production_work_orders pwo
+              WHERE (${organizationId ? sql`pwo.organization_id = ${organizationId}` : sql`1 = 1`})
+                AND ${tsDateFilter(sql`pwo.created_at`, timezone, filters.dateFrom, filters.dateTo)}
+            `)
+          : Promise.resolve({ rows: [] }),
+
+        perms.canReadProduction && hasTbl('production_work_orders')
+          ? db().execute<{ status: string; cnt: string }>(sql`
+              SELECT pwo.status::text AS status, COUNT(*)::text AS cnt
+              FROM public.production_work_orders pwo
+              WHERE (${organizationId ? sql`pwo.organization_id = ${organizationId}` : sql`1 = 1`})
+              GROUP BY pwo.status
+              ORDER BY COUNT(*) DESC
+            `)
+          : Promise.resolve({ rows: [] }),
+
+        perms.canReadInventory && hasTbl('inventory_lots') && hasTbl('inventory_item_configs')
+          ? db().execute<{
+              configured_items: string;
+              available_qty: string;
+              reserved_qty: string;
+              quarantined_qty: string;
+              expired_on_hand_qty: string;
+              low_stock_items: string;
+              total_valuation_inr: string;
+            }>(sql`
+              SELECT
+                (SELECT COUNT(*)::text FROM public.inventory_item_configs c WHERE (${organizationId ? sql`c.organization_id = ${organizationId}` : sql`1 = 1`}) AND c.is_active = true) AS configured_items,
+                COALESCE(SUM(l.available_qty), 0)::text AS available_qty,
+                COALESCE(SUM(l.reserved_qty), 0)::text AS reserved_qty,
+                COALESCE(SUM(l.quarantined_qty), 0)::text AS quarantined_qty,
+                COALESCE(SUM(CASE WHEN (l.has_expiry_hold = true OR (l.expiry_date IS NOT NULL AND l.expiry_date < ${todayIso}::date))
+                  THEN (l.available_qty + l.reserved_qty + l.quarantined_qty) ELSE 0 END), 0)::text AS expired_on_hand_qty,
+                (
+                  SELECT COUNT(*)::text FROM public.inventory_item_configs cfg
+                  WHERE (${organizationId ? sql`cfg.organization_id = ${organizationId}` : sql`1 = 1`})
+                    AND cfg.is_active = true
+                    AND cfg.is_inventory_managed = true
+                    AND cfg.reorder_point_qty IS NOT NULL
+                    AND COALESCE((
+                      SELECT SUM(il.available_qty) FROM public.inventory_lots il
+                      WHERE il.organization_id = cfg.organization_id AND il.item_config_id = cfg.id
+                    ), 0) <= cfg.reorder_point_qty
+                ) AS low_stock_items,
+                ${
+                  perms.isSuperAdmin || perms.permissionSet.has('inventory.valuation.read')
+                    ? sql`COALESCE(SUM((l.available_qty + l.reserved_qty + l.quarantined_qty) * l.unit_cost_inr), 0)::text`
+                    : sql`'0'`
+                } AS total_valuation_inr
+              FROM public.inventory_lots l
+              WHERE (${organizationId ? sql`l.organization_id = ${organizationId}` : sql`1 = 1`})
+            `)
+          : Promise.resolve({ rows: [] }),
       ]);
 
       const totalCustOrders = custDistRes.rows.reduce((s, r) => s + toNum(r.order_count), 0);
@@ -480,6 +575,17 @@ export function createDashboardRepository(
         };
       });
 
+      const totalProd = prodDistRes.rows.reduce((s, r) => s + toNum(r.cnt), 0);
+      const productionStatusSlice: ReportDistributionSlice[] = prodDistRes.rows.map((r) => {
+        const cnt = toNum(r.cnt);
+        return {
+          key: r.status,
+          label: r.status.replace(/_/g, ' '),
+          count: cnt,
+          percentage: totalProd > 0 ? Math.round((cnt / totalProd) * 1000) / 10 : 0,
+        };
+      });
+
       return {
         customers: custRes.rows[0] ?? null,
         enquiriesExtra: enqExtraRes.rows[0] ?? null,
@@ -498,6 +604,9 @@ export function createDashboardRepository(
         qualitySummary: qualitySummaryRes.rows[0] ?? null,
         qualityStatusSlice,
         routingSummary: routingSummaryRes.rows[0] ?? null,
+        productionSummary: prodSummaryRes.rows[0] ?? null,
+        productionStatusSlice,
+        inventorySummary: invSummaryRes.rows[0] ?? null,
       };
     },
   };

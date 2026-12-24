@@ -27,7 +27,7 @@ export const routingOperationBodySchema = z
     expectedOutputQty: z.coerce.number().positive().default(1),
     inputOutputRatio: z.coerce.number().positive().default(1),
     dependsOnOperationSequence: z.coerce.number().int().min(1).nullable().optional(),
-    isQcRequired: z.boolean().default(true),
+    isQcRequired: z.literal(true).default(true),
     checkpointType: checkpointTypeEnumSchema.default('IN_PROCESS_PHASE'),
     qualityGateId: uuidSchema.nullable().optional(),
     inspectionPlanId: uuidSchema.nullable().optional(),
@@ -192,6 +192,16 @@ export const approveRoutingRevisionValidation = {
     activateImmediately: z.boolean().default(true),
     notes: z.string().trim().max(1000).nullable().optional(),
   }),
+};
+
+export const rejectRoutingRevisionValidation = {
+  ...routingRevisionParamValidation,
+  body: z
+    .object({
+      notes: z.string().trim().max(1000).nullable().optional(),
+    })
+    .optional()
+    .default({}),
 };
 
 export const compareRevisionsQueryValidation = {

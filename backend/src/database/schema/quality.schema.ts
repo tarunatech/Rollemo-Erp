@@ -527,6 +527,7 @@ export const qcProductionWorkOrders = pgTable(
     ),
     index('qc_work_orders_org_status_idx').on(table.organizationId, table.status, table.createdAt),
     index('qc_work_orders_parent_wo_idx').on(table.parentWorkOrderId),
+    index('qc_work_orders_auth_routing_idx').on(table.authoritativeRoutingId),
   ],
 );
 
@@ -601,6 +602,7 @@ export const qcProductionPhases = pgTable(
       sql`(${table.qcReleasedQty} + ${table.qcHeldQty} + ${table.qcReworkQty} + ${table.qcScrapQty}) <= ${table.completedGoodQty}`,
     ),
     index('qc_phases_wo_status_idx').on(table.workOrderId, table.phaseNumber, table.status),
+    index('qc_phases_auth_routing_op_idx').on(table.authoritativeRoutingOperationId),
   ],
 );
 
@@ -885,6 +887,7 @@ export const qualityInspections = pgTable(
   },
   (table) => [
     unique('quality_inspections_org_number_uq').on(table.organizationId, table.inspectionNumber),
+    unique('quality_inspections_org_id_uq').on(table.organizationId, table.id),
     index('quality_inspections_rework_order_idx').on(table.reworkOrderId),
     check('quality_inspections_qty_pos_chk', sql`${table.inspectedQty} > 0`),
     check(
@@ -1251,6 +1254,7 @@ export const qualityRejections = pgTable(
     recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    unique('quality_rejections_org_id_uq').on(table.organizationId, table.id),
     check('quality_rejections_qty_pos_chk', sql`${table.rejectedQty} > 0`),
     index('quality_rejections_org_source_vendor_idx').on(
       table.organizationId,
@@ -1378,6 +1382,7 @@ export const qcFinishedGoodsEligibility = pgTable(
   },
   (table) => [
     unique('qc_fg_elig_wo_insp_uq').on(table.workOrderId, table.finalInspectionId),
+    unique('qc_fg_elig_org_id_uq').on(table.organizationId, table.id),
     check('qc_fg_elig_qty_nonneg_chk', sql`${table.eligibleQty} >= 0 AND ${table.dispatchedQty} >= 0`),
     check('qc_fg_elig_dispatch_le_elig_chk', sql`${table.dispatchedQty} <= ${table.eligibleQty}`),
     index('qc_fg_elig_org_wo_status_idx').on(table.organizationId, table.workOrderId, table.status),

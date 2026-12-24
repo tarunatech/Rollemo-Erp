@@ -31,6 +31,7 @@ export interface DocumentSequenceRepositoryContract {
   list(tx?: DbExecutor): Promise<DocumentSequenceRecord[]>;
   findByType(documentType: string, tx?: DbExecutor): Promise<DocumentSequenceRecord | null>;
   findByTypeForUpdate(documentType: string, tx: DbExecutor): Promise<DocumentSequenceRecord | null>;
+  insertIfNotExists?(input: UpsertDocumentSequenceInput, tx?: DbExecutor): Promise<void>;
   upsert(input: UpsertDocumentSequenceInput, tx?: DbExecutor): Promise<DocumentSequenceRecord>;
   advanceSequence(
     id: string,
@@ -71,6 +72,27 @@ export function createDocumentSequenceRepository(
       );
       const row = result.rows[0] as unknown as DocumentSequenceRecord | undefined;
       return row ?? null;
+    },
+
+    async insertIfNotExists(
+      input: UpsertDocumentSequenceInput,
+      tx?: DbExecutor,
+    ): Promise<void> {
+      const executor = tx ?? getExecutor();
+      await executor
+        .insert(documentSequences)
+        .values({
+          documentType: input.documentType,
+          prefix: input.prefix,
+          padding: input.padding,
+          resetCycle: input.resetCycle,
+          currentPeriod: input.currentPeriod,
+          nextNumber: input.nextNumber ?? 1,
+          isActive: input.isActive ?? true,
+        })
+        .onConflictDoNothing({
+          target: documentSequences.documentType,
+        });
     },
 
     async upsert(

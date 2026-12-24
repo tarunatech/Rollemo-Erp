@@ -228,6 +228,10 @@ export const QUERY_KEYS = {
   machines: {
     ...createModuleQueryKeys("machines"),
     categories: ["machines", "categories"] as const,
+    outcomes: (machineId: string, params?: Record<string, unknown>) =>
+      ["machines", "outcomes", machineId, params ?? {}] as const,
+    downtime: (machineId: string, params?: Record<string, unknown>) =>
+      ["machines", "downtime", machineId, params ?? {}] as const,
     maintenancePlans: createModuleQueryKeys("machine-maintenance-plans"),
     maintenanceOrders: createModuleQueryKeys("machine-maintenance-orders"),
     maintenanceOrderDocs: (orderId: string) =>
@@ -322,5 +326,29 @@ export const QUERY_KEYS = {
       ["routing", "detail", routingId, revisionId ?? "DEFAULT"] as const,
     compare: (routingId: string, baseRevisionId: string, targetRevisionId: string) =>
       ["routing", "compare", routingId, baseRevisionId, targetRevisionId] as const,
+  },
+  production: {
+    all: ["production"] as const,
+    lookups: ["production", "lookups"] as const,
+    list: (params?: Record<string, unknown>) => ["production", "list", params ?? {}] as const,
+    detail: (workOrderId: string) => ["production", "detail", workOrderId] as const,
+  },
+  inventory: {
+    all: ["inventory"] as const,
+    dashboard: ["inventory", "dashboard"] as const,
+    lookups: ["inventory", "lookups"] as const,
+    items: (params?: Record<string, unknown>) => ["inventory", "items", params ?? {}] as const,
+    itemDetail: (id: string) => ["inventory", "item-detail", id] as const,
+    lots: (params?: Record<string, unknown>) => ["inventory", "lots", params ?? {}] as const,
+    lotDetail: (id: string) => ["inventory", "lot-detail", id] as const,
+    receipts: (params?: Record<string, unknown>) => ["inventory", "receipts", params ?? {}] as const,
+    reservations: (params?: Record<string, unknown>) =>
+      ["inventory", "reservations", params ?? {}] as const,
+    issues: (params?: Record<string, unknown>) => ["inventory", "issues", params ?? {}] as const,
+    transactionsSummary: (params?: Record<string, unknown>) =>
+      ["inventory", "transactions-summary", params ?? {}] as const,
+    ledger: (params?: Record<string, unknown>) => ["inventory", "ledger", params ?? {}] as const,
+    workOrderMaterials: (workOrderId: string) =>
+      ["inventory", "work-order-materials", workOrderId] as const,
   },
 } as const;

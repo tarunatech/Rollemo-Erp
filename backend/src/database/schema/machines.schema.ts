@@ -15,6 +15,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { machineOperationalStatusEnum } from './enums.js';
+import { organizations } from './organization.schema.js';
 import { users } from './users.schema.js';
 
 export interface MachinePowerRequirementSpec {
@@ -73,6 +74,10 @@ export const machines = pgTable(
   'machines',
   {
     id: uuid('id').defaultRandom().primaryKey(),
+    organizationId: uuid('organization_id').references(() => organizations.id, {
+      onDelete: 'restrict',
+      onUpdate: 'cascade',
+    }),
     machineCode: varchar('machine_code', { length: 64 }).notNull(),
     machineName: varchar('machine_name', { length: 200 }).notNull(),
     categoryId: uuid('category_id')
@@ -119,13 +124,23 @@ export const machines = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('machines_code_lower_uq').on(sql`lower(${table.machineCode})`),
-    uniqueIndex('machines_serial_lower_uq')
-      .on(sql`lower(${table.serialNumber})`)
+    uniqueIndex('machines_org_code_lower_uq').on(
+      sql`COALESCE(${table.organizationId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      sql`lower(${table.machineCode})`,
+    ),
+    uniqueIndex('machines_org_serial_lower_uq')
+      .on(
+        sql`COALESCE(${table.organizationId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+        sql`lower(${table.serialNumber})`,
+      )
       .where(sql`${table.serialNumber} IS NOT NULL`),
-    uniqueIndex('machines_asset_tag_lower_uq')
-      .on(sql`lower(${table.assetTag})`)
+    uniqueIndex('machines_org_asset_tag_lower_uq')
+      .on(
+        sql`COALESCE(${table.organizationId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+        sql`lower(${table.assetTag})`,
+      )
       .where(sql`${table.assetTag} IS NOT NULL`),
+    index('machines_org_id_idx').on(table.organizationId),
     index('machines_category_id_idx').on(table.categoryId),
     index('machines_status_idx').on(table.status),
     index('machines_is_active_idx').on(table.isActive),

@@ -120,6 +120,17 @@ export interface DashboardCockpitResponse {
     statusDistribution: ReportDistributionSlice[];
     drillDownRoute: string;
   } | null;
+  production?: {
+    authorized: boolean;
+    kpis: DashboardKpiMetricItem[];
+    statusDistribution: ReportDistributionSlice[];
+    drillDownRoute: string;
+  } | null;
+  inventory?: {
+    authorized: boolean;
+    kpis: DashboardKpiMetricItem[];
+    drillDownRoute: string;
+  } | null;
   unavailableModules: DashboardUnavailableModuleBlock[];
   alerts: DashboardOperationalAlert[];
   queryDurationMs: number;

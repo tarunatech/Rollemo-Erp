@@ -34,6 +34,7 @@ import type {
   QcReworkStatus,
   QcStageStatus,
   QcWorkOrderStatus,
+  QualityOwnershipMode,
   VendorQualityScorecardRow,
 } from './quality.types.js';
 
@@ -1292,11 +1293,15 @@ export function createQualityRepository() {
           sourceInspectionNumber: qualityInspections.inspectionNumber,
           phaseNumber: qcProductionPhases.phaseNumber,
           phaseName: qcProductionPhases.phaseName,
+          assignedEmployeeCode: employeeProfiles.employeeCode,
+          assignedFirstName: employeeProfiles.firstName,
+          assignedLastName: employeeProfiles.lastName,
         })
         .from(qualityReworkOrders)
         .innerJoin(qcProductionWorkOrders, eq(qualityReworkOrders.workOrderId, qcProductionWorkOrders.id))
         .innerJoin(qualityInspections, eq(qualityReworkOrders.sourceInspectionId, qualityInspections.id))
         .leftJoin(qcProductionPhases, eq(qualityReworkOrders.phaseId, qcProductionPhases.id))
+        .leftJoin(employeeProfiles, eq(qualityReworkOrders.assignedEmployeeId, employeeProfiles.id))
         .where(and(...conds))
         .orderBy(desc(qualityReworkOrders.createdAt))
         .limit(filters.limit)
@@ -1344,6 +1349,11 @@ export function createQualityRepository() {
             sourceInspectionNumber: r.sourceInspectionNumber,
             phaseNumber: r.phaseNumber,
             phaseName: r.phaseName,
+            assignedEmployeeCode: r.assignedEmployeeCode ?? null,
+            assignedEmployeeName:
+              r.assignedFirstName || r.assignedLastName
+                ? [r.assignedFirstName, r.assignedLastName].filter(Boolean).join(' ')
+                : null,
             reinspectionId: latest?.id ?? null,
             reinspectionNumber: latest?.inspectionNumber ?? null,
             reinspectionStatus: latest?.status ?? null,
@@ -1604,6 +1614,108 @@ export function createQualityRepository() {
         .leftJoin(qualityCertificates, eq(qcFinishedGoodsEligibility.certificateId, qualityCertificates.id))
         .where(and(...conds))
         .orderBy(desc(qcFinishedGoodsEligibility.verifiedAt));
+    },
+
+    async findInspectionCalibrationRequirement(
+      orgId: string,
+      qualityGateId: string | null | undefined,
+      phaseId: string | null | undefined,
+      tx?: DbExecutor,
+    ): Promise<boolean> {
+      const db = tx ?? getDb();
+      if (qualityGateId) {
+        const [gate] = await db
+          .select({ requiresCalibrationCheck: qualityGates.requiresCalibrationCheck })
+          .from(qualityGates)
+          .where(and(eq(qualityGates.id, qualityGateId), eq(qualityGates.organizationId, orgId)))
+          .limit(1);
+        if (gate) return Boolean(gate.requiresCalibrationCheck);
+      }
+      if (phaseId) {
+        const [phase] = await db
+          .select({ inspectionPlanSnapshotJson: qcProductionPhases.inspectionPlanSnapshotJson })
+          .from(qcProductionPhases)
+          .where(and(eq(qcProductionPhases.id, phaseId), eq(qcProductionPhases.organizationId, orgId)))
+          .limit(1);
+        if (phase?.inspectionPlanSnapshotJson) {
+          return Boolean(phase.inspectionPlanSnapshotJson.requiresCalibrationCheck);
+        }
+      }
+      return false;
+    },
+
+    async findOperationalEmployeeForAssignment(employeeId: string, tx?: DbExecutor) {
+      const db = tx ?? getDb();
+      const [row] = await db
+        .select({
+          id: employeeProfiles.id,
+          employeeCode: employeeProfiles.employeeCode,
+          firstName: employeeProfiles.firstName,
+          lastName: employeeProfiles.lastName,
+          isActive: employeeProfiles.isActive,
+          employmentStatus: employeeProfiles.employmentStatus,
+        })
+        .from(employeeProfiles)
+        .where(eq(employeeProfiles.id, employeeId))
+        .limit(1);
+      return row ?? null;
+    },
+
+    async findPhaseByAuthoritativeOperationRef(
+      orgId: string,
+      params: {
+        workOrderId?: string | null;
+        authoritativeWoOperationId?: string | null;
+        authoritativeRoutingOperationId?: string | null;
+      },
+      tx?: DbExecutor,
+    ): Promise<{
+      phaseId: string;
+      workOrderId: string;
+      ownershipMode: QualityOwnershipMode;
+      qcReleasedQty: string;
+      qcHeldQty: string;
+      status: QcPhaseStatus;
+    } | null> {
+      const db = tx ?? getDb();
+      const conds: SQL[] = [eq(qcProductionPhases.organizationId, orgId)];
+      if (params.workOrderId) {
+        conds.push(eq(qcProductionPhases.workOrderId, params.workOrderId));
+      }
+      if (params.authoritativeWoOperationId) {
+        conds.push(eq(qcProductionPhases.authoritativeWoOperationId, params.authoritativeWoOperationId));
+      } else if (params.authoritativeRoutingOperationId) {
+        conds.push(
+          eq(qcProductionPhases.authoritativeRoutingOperationId, params.authoritativeRoutingOperationId),
+        );
+      } else {
+        return null;
+      }
+
+      const [row] = await db
+        .select({
+          phaseId: qcProductionPhases.id,
+          workOrderId: qcProductionPhases.workOrderId,
+          ownershipMode: qcProductionWorkOrders.ownershipMode,
+          qcReleasedQty: qcProductionPhases.qcReleasedQty,
+          qcHeldQty: qcProductionPhases.qcHeldQty,
+          status: qcProductionPhases.status,
+        })
+        .from(qcProductionPhases)
+        .innerJoin(qcProductionWorkOrders, eq(qcProductionPhases.workOrderId, qcProductionWorkOrders.id))
+        .where(and(...conds))
+        .orderBy(desc(qcProductionPhases.createdAt))
+        .limit(1);
+
+      if (!row) return null;
+      return {
+        phaseId: row.phaseId,
+        workOrderId: row.workOrderId,
+        ownershipMode: row.ownershipMode as QualityOwnershipMode,
+        qcReleasedQty: row.qcReleasedQty,
+        qcHeldQty: row.qcHeldQty,
+        status: row.status as QcPhaseStatus,
+      };
     },
 
     mapPgQualityError,

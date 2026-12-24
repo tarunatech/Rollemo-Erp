@@ -3,6 +3,8 @@ import { Button, Modal, Select } from '@/components/ui';
 import {
   changeMachineStatusFormSchema,
   deactivateMachineFormSchema,
+  reactivateMachineFormSchema,
+  retireMachineFormSchema,
 } from '../schemas/machines.schema';
 import {
   ALLOWED_MACHINE_STATUS_TRANSITIONS,
@@ -349,6 +351,240 @@ export function MachineDeactivateModal({
       {open ? (
         <DeactivateFormBody
           key={`${machine.id}-${String(machine.isActive)}-${machine.status}`}
+          machine={machine}
+          onClose={onClose}
+          isPending={isPending}
+          errorMessage={errorMessage}
+          onSubmit={onSubmit}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+interface ReasonModalProps {
+  open: boolean;
+  onClose: () => void;
+  machine: MachineDetailRecord;
+  isPending: boolean;
+  errorMessage: string | null;
+  onSubmit: (payload: { reason: string }) => Promise<void>;
+}
+
+function ReactivateFormBody({
+  machine,
+  onClose,
+  isPending,
+  errorMessage,
+  onSubmit,
+}: Omit<ReasonModalProps, 'open'>) {
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | undefined>();
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (isPending || machine.isActive || machine.status === 'RETIRED') {
+      return;
+    }
+
+    const parsed = reactivateMachineFormSchema.safeParse({ reason });
+    if (!parsed.success) {
+      setReasonError(parsed.error.issues[0]?.message ?? 'Reactivation reason is required.');
+      return;
+    }
+    setReasonError(undefined);
+    await onSubmit({ reason: parsed.data.reason });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs text-emerald-900">
+        Reactivating <strong>{machine.machineCode}</strong> restores the machine record to active
+        register status. If maintenance holds are clear, shop-floor scheduling eligibility resumes.
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="machine-reactivate-reason"
+          className="text-xs font-semibold uppercase tracking-wide text-[#5C5F66]"
+        >
+          Reactivation Reason<span className="ml-0.5 text-rose-600">*</span>
+        </label>
+        <textarea
+          id="machine-reactivate-reason"
+          rows={3}
+          required
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value);
+            setReasonError(undefined);
+          }}
+          placeholder="Document why this machine is being reactivated (minimum 3 characters)..."
+          className={`w-full rounded-md border bg-white px-3 py-2 text-sm text-[#1E1F22] placeholder:text-[#8E929B] focus:outline-none focus:ring-2 ${
+            reasonError
+              ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-200'
+              : 'border-[#E5E2DA] focus:border-[#F5B800] focus:ring-[#F5B800]/30'
+          }`}
+        />
+        {reasonError && <span className="text-xs text-rose-600">{reasonError}</span>}
+      </div>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E2DA] pt-4">
+        <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" isLoading={isPending} disabled={isPending}>
+          Reactivate Machine
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function MachineReactivateModal({
+  open,
+  onClose,
+  machine,
+  isPending,
+  errorMessage,
+  onSubmit,
+}: ReasonModalProps) {
+  return (
+    <Modal open={open} onClose={onClose} title={`Reactivate Machine — ${machine.machineCode}`}>
+      {open ? (
+        <ReactivateFormBody
+          key={`${machine.id}-reactivate-${String(machine.isActive)}`}
+          machine={machine}
+          onClose={onClose}
+          isPending={isPending}
+          errorMessage={errorMessage}
+          onSubmit={onSubmit}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+function RetireFormBody({
+  machine,
+  onClose,
+  isPending,
+  errorMessage,
+  onSubmit,
+}: Omit<ReasonModalProps, 'open'>) {
+  const [reason, setReason] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [reasonError, setReasonError] = useState<string | undefined>();
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (isPending || machine.status === 'RETIRED' || !confirmed) {
+      return;
+    }
+
+    const parsed = retireMachineFormSchema.safeParse({ reason });
+    if (!parsed.success) {
+      setReasonError(parsed.error.issues[0]?.message ?? 'Retirement reason is required.');
+      return;
+    }
+    setReasonError(undefined);
+    await onSubmit({ reason: parsed.data.reason });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <div className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs text-rose-900">
+        <p className="font-semibold">Permanent Machine Retirement</p>
+        <p className="mt-1">
+          Retiring <strong>{machine.machineCode}</strong> permanently sets its status to{' '}
+          <strong>RETIRED</strong>, prevents reactivation or assignment, and preserves all audit
+          and historical shop-floor records.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="machine-retire-reason"
+          className="text-xs font-semibold uppercase tracking-wide text-[#5C5F66]"
+        >
+          Retirement Reason<span className="ml-0.5 text-rose-600">*</span>
+        </label>
+        <textarea
+          id="machine-retire-reason"
+          rows={3}
+          required
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value);
+            setReasonError(undefined);
+          }}
+          placeholder="Document permanent retirement justification..."
+          className={`w-full rounded-md border bg-white px-3 py-2 text-sm text-[#1E1F22] placeholder:text-[#8E929B] focus:outline-none focus:ring-2 ${
+            reasonError
+              ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-200'
+              : 'border-[#E5E2DA] focus:border-[#F5B800] focus:ring-[#F5B800]/30'
+          }`}
+        />
+        {reasonError && <span className="text-xs text-rose-600">{reasonError}</span>}
+      </div>
+
+      <label className="flex items-center gap-2 text-xs font-medium text-[#1E1F22]">
+        <input
+          type="checkbox"
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        <span>I understand that permanently retiring {machine.machineCode} cannot be undone.</span>
+      </label>
+
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E5E2DA] pt-4">
+        <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          variant="danger"
+          isLoading={isPending}
+          disabled={isPending || !confirmed}
+        >
+          Retire Machine
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function MachineRetireModal({
+  open,
+  onClose,
+  machine,
+  isPending,
+  errorMessage,
+  onSubmit,
+}: ReasonModalProps) {
+  return (
+    <Modal open={open} onClose={onClose} title={`Retire Machine — ${machine.machineCode}`}>
+      {open ? (
+        <RetireFormBody
+          key={`${machine.id}-retire-${machine.status}`}
           machine={machine}
           onClose={onClose}
           isPending={isPending}

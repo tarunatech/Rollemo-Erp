@@ -16,6 +16,7 @@ import {
   createRoutingValidation,
   instantiateProductionFromRoutingValidation,
   listRoutingsValidation,
+  rejectRoutingRevisionValidation,
   reorderRoutingOperationsValidation,
   routingDocumentParamValidation,
   routingIdParamValidation,
@@ -100,7 +101,7 @@ export function createRoutingRoutes(
     '/:routingId/revisions/:revisionId/reject',
     requireCsrf,
     requirePermission('routing.revisions.approve'),
-    validateRequest(routingRevisionParamValidation),
+    validateRequest(rejectRoutingRevisionValidation),
     ctrl.rejectRevisionToDraft,
   );
   router.post(

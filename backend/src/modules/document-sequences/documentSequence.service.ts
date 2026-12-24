@@ -39,6 +39,18 @@ export const DEFAULT_DOCUMENT_SEQUENCES: ReadonlyArray<{
   { documentType: 'BOM', prefix: 'BOM', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'ROUTING', prefix: 'RTG', padding: 6, resetCycle: 'CALENDAR_YEAR' },
   { documentType: 'MAINTENANCE_ORDER', prefix: 'MNT', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'MACHINE_DOWNTIME', prefix: 'DT', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_LOT', prefix: 'LOT', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_RECEIPT', prefix: 'IRN', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_RECEIPT_REVERSAL', prefix: 'IRR', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_RESERVATION', prefix: 'IRV', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_ISSUE', prefix: 'ISS', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_ISSUE_REVERSAL', prefix: 'IIR', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_RETURN', prefix: 'IRT', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_RETURN_REVERSAL', prefix: 'ITR', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_SUPPLIER_RETURN', prefix: 'ISR', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_ADJUSTMENT', prefix: 'IAD', padding: 6, resetCycle: 'CALENDAR_YEAR' },
+  { documentType: 'INVENTORY_LEDGER', prefix: 'ITX', padding: 6, resetCycle: 'CALENDAR_YEAR' },
 ];
 
 export function computePeriodLabel(
@@ -100,9 +112,8 @@ export function createDocumentSequenceService(deps: DocumentSequenceServiceDepen
     const now = nowFn();
     await runTx(async (tx) => {
       for (const def of missing) {
-        const found = await repo.findByType(def.documentType, tx);
-        if (!found) {
-          await repo.upsert(
+        if (repo.insertIfNotExists) {
+          await repo.insertIfNotExists(
             {
               documentType: def.documentType,
               prefix: def.prefix,
@@ -114,6 +125,22 @@ export function createDocumentSequenceService(deps: DocumentSequenceServiceDepen
             },
             tx,
           );
+        } else {
+          const found = await repo.findByType(def.documentType, tx);
+          if (!found) {
+            await repo.upsert(
+              {
+                documentType: def.documentType,
+                prefix: def.prefix,
+                padding: def.padding,
+                resetCycle: def.resetCycle,
+                currentPeriod: computePeriodLabel(def.resetCycle, now),
+                nextNumber: 1,
+                isActive: true,
+              },
+              tx,
+            );
+          }
         }
       }
     });

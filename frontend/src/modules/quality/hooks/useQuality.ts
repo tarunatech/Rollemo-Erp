@@ -76,6 +76,23 @@ export function useQualityEquipmentQuery(filters?: Record<string, unknown>) {
   });
 }
 
+export function useQualityEquipmentDetailQuery(equipmentId: string) {
+  return useQuery({
+    queryKey: QUERY_KEYS.quality.equipment.detail(equipmentId),
+    queryFn: () => qualityService.getEquipmentDetail(equipmentId),
+    enabled: Boolean(equipmentId),
+    ...CACHE_POLICIES.STANDARD,
+  });
+}
+
+export function useQualityFinishedGoodsEligibilityQuery(workOrderId?: string) {
+  return useQuery({
+    queryKey: QUERY_KEYS.quality.finishedGoodsEligibility(workOrderId),
+    queryFn: () => qualityService.listFinishedGoodsEligibility(workOrderId),
+    ...CACHE_POLICIES.REALTIME,
+  });
+}
+
 export function useQualityImpactReviewsQuery() {
   return useQuery({
     queryKey: QUERY_KEYS.quality.equipment.impactReviews,
@@ -178,10 +195,12 @@ export function useQualityMutations() {
         stageId: string;
         outputGoodQty: number;
         operatorScrapQty: number;
+        notes?: string | null;
       }) =>
         qualityService.completeStage(p.workOrderId, p.phaseId, p.stageId, {
           outputGoodQty: p.outputGoodQty,
           operatorScrapQty: p.operatorScrapQty,
+          notes: p.notes ?? null,
         }),
       onSuccess: invalidateAll,
     }),
@@ -213,6 +232,13 @@ export function useQualityMutations() {
     approveDisposition: useMutation({
       mutationFn: (p: { inspectionId: string; body: Record<string, unknown> }) =>
         qualityService.approveDisposition(p.inspectionId, p.body),
+      onSuccess: invalidateAll,
+    }),
+    startRework: useMutation({
+      mutationFn: (p: { reworkOrderId: string; assignedEmployeeId?: string | null }) =>
+        qualityService.startRework(p.reworkOrderId, {
+          assignedEmployeeId: p.assignedEmployeeId ?? null,
+        }),
       onSuccess: invalidateAll,
     }),
     completeRework: useMutation({
@@ -296,6 +322,11 @@ export function useQualityMutations() {
     issueCertificate: useMutation({
       mutationFn: (body: { inspectionId: string; remarks?: string }) =>
         qualityService.issueCertificate(body),
+      onSuccess: invalidateAll,
+    }),
+    authorizeDispatch: useMutation({
+      mutationFn: (body: { workOrderId: string; dispatchQty: number }) =>
+        qualityService.authorizeDispatch(body),
       onSuccess: invalidateAll,
     }),
   };

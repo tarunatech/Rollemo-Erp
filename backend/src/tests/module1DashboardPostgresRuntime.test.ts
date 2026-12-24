@@ -738,16 +738,25 @@ describe('Module 1 — Dashboard & Executive Cockpit (PostgreSQL Runtime)', () =
     assert.equal(kpiVal(data.procurement.kpis, 'active_vendors'), 1);
     assert.equal(kpiVal(data.procurement.kpis, 'supplier_links_needs_review'), 1);
 
-    // Quality module is now active & unimplemented source modules cleanly reported (never fabricated)
+    // Quality & Production modules are now active & unimplemented source modules cleanly reported (never fabricated)
     assert(data.quality);
     assert.equal(data.quality.authorized, true);
     assert.equal(data.quality.drillDownRoute, '/quality');
     assert.equal(kpiVal(data.quality.kpis, 'quality_pending_inspections'), 0);
 
+    assert(data.production);
+    assert.equal(data.production.authorized, true);
+    assert.equal(data.production.drillDownRoute, '/production');
+    assert.equal(kpiVal(data.production.kpis, 'active_work_orders'), 0);
+
+    assert(data.inventory);
+    assert.equal(data.inventory.authorized, true);
+    assert.equal(data.inventory.drillDownRoute, '/inventory');
+
     const pendingKeys = (data.unavailableModules as Array<{ moduleKey: string }>).map(
       (m) => m.moduleKey,
     );
-    assert.deepEqual(pendingKeys.sort(), ['finance', 'inventory', 'production']);
+    assert.deepEqual(pendingKeys.sort(), ['finance']);
 
     const alertIds = (data.alerts as Array<{ id: string }>).map((a) => a.id);
     assert(alertIds.includes('machine-holds'));
@@ -779,18 +788,19 @@ describe('Module 1 — Dashboard & Executive Cockpit (PostgreSQL Runtime)', () =
     assert.equal(salesRes.json.data.procurement, null);
     assert.deepEqual(salesRes.json.data.unavailableModules, []);
 
-    // Operator: gets Machines + People (SELF_SERVICE) + Production/Quality pending cards, NO Commercial/Finance/Diagnostics
+    // Operator: gets Machines + People (SELF_SERVICE) + live Production/Quality, NO Commercial/Finance/Diagnostics
     const opRes = await apiGetJson(baseUrl, opSession, '/api/v1/dashboard/cockpit');
     assert.equal(opRes.status, 200);
     assert.equal(opRes.json.data.diagnosticsAuthorized, false);
     assert.equal(opRes.json.data.commercial, null);
     assert(opRes.json.data.machinesAndMaintenance);
+    assert(opRes.json.data.production);
     assert.equal(opRes.json.data.people.scope, 'SELF_SERVICE');
     const opPending = (opRes.json.data.unavailableModules as Array<{ moduleKey: string }>).map(
       (m) => m.moduleKey,
     );
     assert.equal(opPending.includes('finance'), false);
-    assert.equal(opPending.includes('production'), true);
+    assert.equal(opPending.includes('production'), false);
 
     // Employee baseline: sees zero domain blocks, zero alerts, zero diagnostics
     const empRes = await apiGetJson(baseUrl, empSession, '/api/v1/dashboard/cockpit');

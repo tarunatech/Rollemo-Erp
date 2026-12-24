@@ -6,7 +6,12 @@ import type {
 } from '../../database/schema/quality.schema.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { auditLogService } from '../audit/auditLog.service.js';
-import { allocateQualityDocumentNumber, notifyQualityApprovers } from './quality.helpers.js';
+import { syncModule11FromQualityTx } from '../production/productionSync.js';
+import {
+  allocateQualityDocumentNumber,
+  notifyQualityApprovers,
+  syncWorkOrderCompletionIfAccounted,
+} from './quality.helpers.js';
 import { qualityRepository } from './quality.repository.js';
 import {
   buildSafeQualityCocFilename,
@@ -680,6 +685,13 @@ export function createQualityInspectionService() {
           throw ApiError.conflict(`Cannot modify measurements when inspection status is ${insp.status}`);
         }
 
+        const requiresCalibration = await qualityRepository.findInspectionCalibrationRequirement(
+          org.id,
+          insp.qualityGateId,
+          insp.phaseId,
+          tx,
+        );
+
         const charMap = new Map(
           insp.characteristicsSnapshotJson.map((c) => [c.sequenceNumber, c]),
         );
@@ -689,6 +701,12 @@ export function createQualityInspectionService() {
           if (!charSnap) {
             throw ApiError.badRequest(
               `Characteristic sequence ${sample.characteristicSequence} is not part of this inspection plan`,
+            );
+          }
+
+          if (requiresCalibration && !sample.equipmentId) {
+            throw ApiError.badRequest(
+              `Measuring equipment (equipmentId) is required for sample #${sample.sampleIndex} of ${charSnap.characteristicName} because the linked Quality Gate mandates calibration verification`,
             );
           }
 
@@ -702,6 +720,7 @@ export function createQualityInspectionService() {
               status: eqRow.status,
               nextDueDate: eqRow.nextDueDate,
               orgTodayIso,
+              requireValidDueDate: requiresCalibration,
             });
             equipmentSnapshot = {
               id: eqRow.id,
@@ -842,6 +861,18 @@ export function createQualityInspectionService() {
         }
 
         // Verify no invalid/uncalibrated equipment slipped in before submission
+        const requiresCalibration = await qualityRepository.findInspectionCalibrationRequirement(
+          org.id,
+          insp.qualityGateId,
+          insp.phaseId,
+          tx,
+        );
+        if (requiresCalibration && measurements.some((m) => !m.equipmentId)) {
+          throw ApiError.conflict(
+            'Cannot submit inspection: all measurements must reference valid calibrated equipment (requiresCalibrationCheck = true)',
+          );
+        }
+
         const orgTodayIso = getOrganizationTodayIsoDate(org.timezone);
         const equipIds = Array.from(
           new Set(measurements.map((m) => m.equipmentId).filter((v): v is string => Boolean(v))),
@@ -855,6 +886,7 @@ export function createQualityInspectionService() {
             status: eqRow.status,
             nextDueDate: eqRow.nextDueDate,
             orgTodayIso,
+            requireValidDueDate: requiresCalibration,
           });
         }
 
@@ -1016,6 +1048,23 @@ export function createQualityInspectionService() {
             .where(eq(qcPhaseHandovers.id, handover.id));
         }
 
+        // Finalize Inspection Row FIRST so database phase/FG triggers observe approved status & acceptedQty
+        const [finalizedInsp] = await tx
+          .update(qualityInspections)
+          .set({
+            status: reconciled.resultingStatus,
+            acceptedQty: formatQty3(reconciled.acceptedQty),
+            reworkQty: formatQty3(reconciled.reworkQty),
+            rejectedQty: formatQty3(reconciled.rejectedQty),
+            approvedByUserId: actor.userId,
+            approvedAt: now,
+            remarks: input.remarks ?? insp.remarks,
+            updatedBy: actor.userId,
+            updatedAt: now,
+          })
+          .where(eq(qualityInspections.id, insp.id))
+          .returning();
+
         let releasedToNextPhaseCount = 0;
         let heldForNextPhaseQty = 0;
 
@@ -1029,43 +1078,19 @@ export function createQualityInspectionService() {
           );
           const updatedScrap = roundQty3(Number(phaseRow.qcScrapQty) + reconciled.rejectedQty);
 
-          // Release ONLY accepted quantity to next phase or Finished Goods
+          let pendingNextPhaseUpdate: {
+            id: string;
+            eligibleInputQty: string;
+            status: typeof phaseRow.status;
+            releasedAt: Date;
+          } | null = null;
+          let pendingFgEligibilityInsert = false;
+
           if (reconciled.acceptedQty > 0 && woRow) {
             if (phaseRow.isFinalPhase) {
               releasedToFinishedGoods = true;
               updatedReleased = roundQty3(updatedReleased + reconciled.acceptedQty);
-              const requiresCoc = Boolean(phaseRow.inspectionPlanSnapshotJson?.requiresCocOnPass);
-              await tx
-                .insert(qcFinishedGoodsEligibility)
-                .values({
-                  organizationId: org.id,
-                  workOrderId: woRow.id,
-                  finalInspectionId: insp.id,
-                  certificateId: null,
-                  eligibleQty: formatQty3(reconciled.acceptedQty),
-                  status: requiresCoc ? 'HOLD' : 'ELIGIBLE',
-                  verifiedByUserId: actor.userId,
-                  verifiedAt: now,
-                })
-                .onConflictDoNothing({
-                  target: [
-                    qcFinishedGoodsEligibility.workOrderId,
-                    qcFinishedGoodsEligibility.finalInspectionId,
-                  ],
-                });
-
-              await tx
-                .update(qcProductionWorkOrders)
-                .set({
-                  releasedGoodQty: formatQty3(roundQty3(Number(woRow.releasedGoodQty) + reconciled.acceptedQty)),
-                  scrapQty: formatQty3(roundQty3(Number(woRow.scrapQty) + reconciled.rejectedQty)),
-                  reworkPendingQty: formatQty3(updatedRework),
-                  status: updatedRework <= 0 && updatedScrap + updatedReleased >= Number(woRow.plannedQty)
-                    ? 'COMPLETED'
-                    : woRow.status,
-                  updatedAt: now,
-                })
-                .where(eq(qcProductionWorkOrders.id, woRow.id));
+              pendingFgEligibilityInsert = true;
             } else {
               const allPhases = await qualityRepository.listPhasesForWorkOrder(woRow.id, true, tx);
               const nextPhase = allPhases.find((p) => p.phaseNumber > phaseRow!.phaseNumber);
@@ -1075,15 +1100,12 @@ export function createQualityInspectionService() {
                   releasedToNextPhaseCount = reconciled.acceptedQty;
                   updatedReleased = roundQty3(updatedReleased + reconciled.acceptedQty);
                   const newNextEligible = roundQty3(Number(nextPhase.eligibleInputQty) + reconciled.acceptedQty);
-                  await tx
-                    .update(qcProductionPhases)
-                    .set({
-                      eligibleInputQty: formatQty3(newNextEligible),
-                      status: nextPhase.status === 'LOCKED' ? 'RELEASED_TO_PRODUCTION' : nextPhase.status,
-                      releasedAt: nextPhase.releasedAt ?? now,
-                      updatedAt: now,
-                    })
-                    .where(eq(qcProductionPhases.id, nextPhase.id));
+                  pendingNextPhaseUpdate = {
+                    id: nextPhase.id,
+                    eligibleInputQty: formatQty3(newNextEligible),
+                    status: nextPhase.status === 'LOCKED' ? 'RELEASED_TO_PRODUCTION' : nextPhase.status,
+                    releasedAt: nextPhase.releasedAt ?? now,
+                  };
                 } else {
                   // Next phase already started execution with an earlier batch; isolate newly accepted rework qty in qcHeldQty
                   heldForNextPhaseQty = reconciled.acceptedQty;
@@ -1094,12 +1116,19 @@ export function createQualityInspectionService() {
           }
 
           let nextPhaseStatus = phaseRow.status;
+          const phaseEligible = roundQty3(Number(phaseRow.eligibleInputQty));
+          const phaseOpScrap = roundQty3(Number(phaseRow.operatorRejectedQty));
+          const phaseAccountedTotal = roundQty3(updatedReleased + updatedScrap + phaseOpScrap);
+          const phaseAllEligibleAccounted =
+            woRow?.ownershipMode === 'MODULE_11_AUTHORITATIVE'
+              ? phaseEligible > 0 &&
+                phaseAccountedTotal >= phaseEligible - 0.0005 &&
+                Math.abs(updatedReleased + updatedScrap - Number(phaseRow.completedGoodQty)) < 0.001
+              : reconciled.resultingStatus === 'PASSED' ||
+                Math.abs(updatedReleased + updatedScrap - Number(phaseRow.completedGoodQty)) < 0.001;
+
           if (updatedRework <= 0 && updatedHeld <= 0 && updatedReleased > 0) {
-            nextPhaseStatus =
-              reconciled.resultingStatus === 'PASSED' ||
-              Math.abs(updatedReleased + updatedScrap - Number(phaseRow.completedGoodQty)) < 0.001
-                ? 'QC_PASSED'
-                : 'PARTIALLY_RELEASED';
+            nextPhaseStatus = phaseAllEligibleAccounted ? 'QC_PASSED' : 'PARTIALLY_RELEASED';
           } else if (updatedReleased > 0 || updatedHeld > 0) {
             nextPhaseStatus = 'PARTIALLY_RELEASED';
           } else if (updatedRework > 0) {
@@ -1108,6 +1137,7 @@ export function createQualityInspectionService() {
             nextPhaseStatus = 'QC_FAILED';
           }
 
+          // Update source phase FIRST so prev.qcReleasedQty >= nextPhase.eligibleInputQty holds at every SQL step
           await tx
             .update(qcProductionPhases)
             .set({
@@ -1120,6 +1150,56 @@ export function createQualityInspectionService() {
               updatedAt: now,
             })
             .where(eq(qcProductionPhases.id, phaseRow.id));
+
+          if (pendingNextPhaseUpdate) {
+            await tx
+              .update(qcProductionPhases)
+              .set({
+                eligibleInputQty: pendingNextPhaseUpdate.eligibleInputQty,
+                status: pendingNextPhaseUpdate.status,
+                releasedAt: pendingNextPhaseUpdate.releasedAt,
+                updatedAt: now,
+              })
+              .where(eq(qcProductionPhases.id, pendingNextPhaseUpdate.id));
+          }
+
+          if (pendingFgEligibilityInsert && woRow) {
+            const requiresCoc = Boolean(phaseRow.inspectionPlanSnapshotJson?.requiresCocOnPass);
+            await tx
+              .insert(qcFinishedGoodsEligibility)
+              .values({
+                organizationId: org.id,
+                workOrderId: woRow.id,
+                finalInspectionId: insp.id,
+                certificateId: null,
+                eligibleQty: formatQty3(reconciled.acceptedQty),
+                status: requiresCoc ? 'HOLD' : 'ELIGIBLE',
+                verifiedByUserId: actor.userId,
+                verifiedAt: now,
+              })
+              .onConflictDoNothing({
+                target: [
+                  qcFinishedGoodsEligibility.workOrderId,
+                  qcFinishedGoodsEligibility.finalInspectionId,
+                ],
+              });
+
+            await tx
+              .update(qcProductionWorkOrders)
+              .set({
+                releasedGoodQty: formatQty3(roundQty3(Number(woRow.releasedGoodQty) + reconciled.acceptedQty)),
+                scrapQty: formatQty3(roundQty3(Number(woRow.scrapQty) + reconciled.rejectedQty)),
+                reworkPendingQty: formatQty3(
+                  roundQty3(
+                    insp.inspectionType === 'REINSPECTION'
+                      ? Math.max(0, Number(woRow.reworkPendingQty) - inspectedQty) + reconciled.reworkQty
+                      : Number(woRow.reworkPendingQty) + reconciled.reworkQty,
+                  ),
+                ),
+                updatedAt: now,
+              })
+              .where(eq(qcProductionWorkOrders.id, woRow.id));
+          }
         }
 
         // Update Work Order scrap & rework tracking even if not final phase or no accepted qty
@@ -1136,6 +1216,10 @@ export function createQualityInspectionService() {
               updatedAt: now,
             })
             .where(eq(qcProductionWorkOrders.id, woRow.id));
+        }
+
+        if (woRow) {
+          await syncWorkOrderCompletionIfAccounted(org.id, woRow.id, tx);
         }
 
         // Raise NCR automatically on any failure/rework/rejection when configured
@@ -1230,23 +1314,6 @@ export function createQualityInspectionService() {
           createdReworkOrderId = rw.id;
         }
 
-        // Finalize Inspection Row + Append-only Disposition Log
-        const [finalizedInsp] = await tx
-          .update(qualityInspections)
-          .set({
-            status: reconciled.resultingStatus,
-            acceptedQty: formatQty3(reconciled.acceptedQty),
-            reworkQty: formatQty3(reconciled.reworkQty),
-            rejectedQty: formatQty3(reconciled.rejectedQty),
-            approvedByUserId: actor.userId,
-            approvedAt: now,
-            remarks: input.remarks ?? insp.remarks,
-            updatedBy: actor.userId,
-            updatedAt: now,
-          })
-          .where(eq(qualityInspections.id, insp.id))
-          .returning();
-
         const [dispositionRow] = await tx
           .insert(qualityInspectionDispositions)
           .values({
@@ -1331,6 +1398,10 @@ export function createQualityInspectionService() {
           },
           tx,
         );
+
+        if (woRow) {
+          await syncModule11FromQualityTx(tx, woRow.id, actor.userId);
+        }
 
         return {
           inspection: finalizedInsp,

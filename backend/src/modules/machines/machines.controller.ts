@@ -5,11 +5,18 @@ import { machineService, type MachineService } from './machines.service.js';
 import type { MachineActorContext } from './machines.types.js';
 import type {
   ChangeMachineStatusInput,
+  CreateDowntimeInput,
   CreateMachineInput,
   DeactivateMachineInput,
+  ListDowntimeQuery,
   ListMachinesQuery,
+  MachineOutcomesQuery,
+  ReactivateMachineInput,
+  ResolveDowntimeInput,
+  RetireMachineInput,
   UpdateMachineInput,
 } from './machines.validation.js';
+import { machineOutcomesService } from './machineOutcomes.service.js';
 
 function getActor(req: Request): MachineActorContext {
   if (!req.user) {
@@ -33,7 +40,7 @@ export function createMachineController(service: MachineService = machineService
 
     listMachines: asyncHandler(async (req: Request, res: Response) => {
       const query = req.query as unknown as ListMachinesQuery;
-      const result = await service.listMachines(query);
+      const result = await service.listMachines(query, getActor(req));
       res.status(200).json({
         success: true,
         data: result.items,
@@ -43,7 +50,7 @@ export function createMachineController(service: MachineService = machineService
 
     getMachineById: asyncHandler(async (req: Request, res: Response) => {
       const { machineId } = req.params as { machineId: string };
-      const data = await service.getMachineById(machineId);
+      const data = await service.getMachineById(machineId, getActor(req));
       res.status(200).json({ success: true, data });
     }),
 
@@ -75,6 +82,62 @@ export function createMachineController(service: MachineService = machineService
       const { machineId } = req.params as { machineId: string };
       const input = req.body as DeactivateMachineInput;
       const data = await service.deactivateMachine(machineId, input, actor);
+      res.status(200).json({ success: true, data });
+    }),
+
+    reactivate: asyncHandler(async (req: Request, res: Response) => {
+      const actor = getActor(req);
+      const { machineId } = req.params as { machineId: string };
+      const input = req.body as ReactivateMachineInput;
+      const data = await service.reactivateMachine(machineId, input, actor);
+      res.status(200).json({ success: true, data });
+    }),
+
+    retire: asyncHandler(async (req: Request, res: Response) => {
+      const actor = getActor(req);
+      const { machineId } = req.params as { machineId: string };
+      const input = req.body as RetireMachineInput;
+      const data = await service.retireMachine(machineId, input, actor);
+      res.status(200).json({ success: true, data });
+    }),
+
+    getOutcomes: asyncHandler(async (req: Request, res: Response) => {
+      const actor = getActor(req);
+      const { machineId } = req.params as { machineId: string };
+      const query = req.query as unknown as MachineOutcomesQuery;
+      const data = await machineOutcomesService.getMachineOutcomes(actor, machineId, query);
+      res.status(200).json({ success: true, data });
+    }),
+
+    listDowntime: asyncHandler(async (req: Request, res: Response) => {
+      const actor = getActor(req);
+      const { machineId } = req.params as { machineId: string };
+      const query = req.query as unknown as ListDowntimeQuery;
+      const result = await machineOutcomesService.listDowntimeLogs(actor, machineId, query);
+      res.status(200).json({ success: true, data: result.items, meta: result.meta });
+    }),
+
+    logDowntime: asyncHandler(async (req: Request, res: Response) => {
+      const actor = getActor(req);
+      const { machineId } = req.params as { machineId: string };
+      const input = req.body as CreateDowntimeInput;
+      const data = await machineOutcomesService.logDowntime(actor, machineId, input);
+      res.status(201).json({ success: true, data });
+    }),
+
+    resolveDowntime: asyncHandler(async (req: Request, res: Response) => {
+      const actor = getActor(req);
+      const { machineId, downtimeId } = req.params as {
+        machineId: string;
+        downtimeId: string;
+      };
+      const input = req.body as ResolveDowntimeInput;
+      const data = await machineOutcomesService.resolveDowntimeLog(
+        actor,
+        machineId,
+        downtimeId,
+        input,
+      );
       res.status(200).json({ success: true, data });
     }),
   };

@@ -165,7 +165,7 @@ export function PartDetailPage() {
               Weight per Piece (kg)
             </dt>
             <dd className="mt-1 font-mono text-sm font-medium text-[#1E1F22]">
-              {part.weightPerPieceKg} kg
+              {part.weightPerPieceKg ? `${part.weightPerPieceKg} kg` : '—'}
             </dd>
           </div>
 
@@ -181,12 +181,16 @@ export function PartDetailPage() {
               Raw Material Grade
             </dt>
             <dd className="mt-1 text-sm font-medium">
-              <Link
-                to={ROUTES.itemMasterRawMaterialDetail(part.rawMaterial.id)}
-                className="text-[#004B57] hover:underline"
-              >
-                {part.rawMaterial.materialGrade}
-              </Link>
+              {part.rawMaterial ? (
+                <Link
+                  to={ROUTES.itemMasterRawMaterialDetail(part.rawMaterial.id)}
+                  className="text-[#004B57] hover:underline"
+                >
+                  {part.rawMaterial.materialGrade}
+                </Link>
+              ) : (
+                <span className="text-[#5C5F66]">—</span>
+              )}
             </dd>
           </div>
 
@@ -195,7 +199,7 @@ export function PartDetailPage() {
               Raw Material Number
             </dt>
             <dd className="mt-1 font-mono text-sm text-[#1E1F22]">
-              {part.rawMaterial.materialNumber || '—'}
+              {part.rawMaterial?.materialNumber || '—'}
             </dd>
           </div>
 
@@ -204,7 +208,7 @@ export function PartDetailPage() {
               Raw Material Size
             </dt>
             <dd className="mt-1 font-mono text-sm text-[#1E1F22]">
-              {part.rawMaterialSize.sizeLabel}
+              {part.rawMaterialSize?.sizeLabel ?? '—'}
             </dd>
           </div>
 

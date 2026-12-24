@@ -38,8 +38,8 @@ export function PartFormModal({ open, onClose, part }: PartFormModalProps) {
       drawingRevisionDate: part?.drawingRevisionDate ?? '',
       codeNumber: part?.codeNumber ?? '',
       partDescription: part?.partDescription ?? '',
-      rawMaterialId: part?.rawMaterial.id ?? '',
-      rawMaterialSizeId: part?.rawMaterialSize.id ?? '',
+      rawMaterialId: part?.rawMaterial?.id ?? '',
+      rawMaterialSizeId: part?.rawMaterialSize?.id ?? '',
       weightPerPieceKg: part?.weightPerPieceKg ?? '',
     },
   });
@@ -77,8 +77,8 @@ export function PartFormModal({ open, onClose, part }: PartFormModalProps) {
         drawingRevisionDate: part?.drawingRevisionDate ?? '',
         codeNumber: part?.codeNumber ?? '',
         partDescription: part?.partDescription ?? '',
-        rawMaterialId: part?.rawMaterial.id ?? '',
-        rawMaterialSizeId: part?.rawMaterialSize.id ?? '',
+        rawMaterialId: part?.rawMaterial?.id ?? '',
+        rawMaterialSizeId: part?.rawMaterialSize?.id ?? '',
         weightPerPieceKg: part?.weightPerPieceKg ?? '',
       });
     }
@@ -127,8 +127,8 @@ export function PartFormModal({ open, onClose, part }: PartFormModalProps) {
 
     if (
       part?.rawMaterialSize &&
-      part.rawMaterial.id === selectedMaterialId &&
-      !items.some((s) => s.id === part.rawMaterialSize.id)
+      part.rawMaterial?.id === selectedMaterialId &&
+      !items.some((s) => s.id === part.rawMaterialSize!.id)
     ) {
       options.push({
         value: part.rawMaterialSize.id,

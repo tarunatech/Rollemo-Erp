@@ -27,6 +27,12 @@ export {
   type SortOrder,
 } from './machines.types.js';
 export * from './machines.validation.js';
+export {
+  computeExpectedOutputForRun,
+  createMachineOutcomesService,
+  machineOutcomesService,
+  resolveShiftAtInstantTx,
+} from './machineOutcomes.service.js';
 export { createMaintenanceController, maintenanceController } from './maintenance.controller.js';
 export {
   createMaintenanceRepository,
