@@ -1,6 +1,6 @@
 import { ArrowLeft, Pencil, Power } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '@/app/router/routes';
 import { PageHeader } from '@/components/common';
 import { ErrorState, LoadingState } from '@/components/feedback';
@@ -36,7 +36,19 @@ export function RawMaterialDetailPage() {
   const { data: material, isLoading, isError, refetch } = useRawMaterial(id);
   const updateMutation = useUpdateRawMaterial(id);
 
-  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const activeTab: DetailTab =
+    tabParam === 'sizes' || tabParam === 'suppliers' ? tabParam : 'overview';
+  const setActiveTab = (tab: DetailTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'overview') {
+      next.delete('tab');
+    } else {
+      next.set('tab', tab);
+    }
+    setSearchParams(next, { replace: true });
+  };
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);

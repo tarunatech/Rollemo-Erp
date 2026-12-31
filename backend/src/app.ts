@@ -25,6 +25,11 @@ import { dashboardRoutes } from './modules/dashboard/index.js';
 import { enquiryRoutes } from './modules/enquiries/index.js';
 import { healthRoutes } from './modules/health/index.js';
 import { inventoryRoutes } from './modules/inventory/index.js';
+import { mrpRoutes } from './modules/mrp/index.js';
+import { materialRequestsRoutes } from './modules/material-requests/index.js';
+import { procurementRouter } from './modules/procurement/index.js';
+import { financeRoutes } from './modules/finance/index.js';
+import { dispatchRoutes } from './modules/dispatch/index.js';
 import {
   itemMasterImportRoutes,
   partRoutes,
@@ -111,6 +116,11 @@ export function createApp() {
   apiV1Router.use('/routings', routingRoutes);
   apiV1Router.use('/production', productionRoutes);
   apiV1Router.use('/inventory', inventoryRoutes);
+  apiV1Router.use('/mrp', mrpRoutes);
+  apiV1Router.use('/material-requests', materialRequestsRoutes);
+  apiV1Router.use('/procurement', procurementRouter);
+  apiV1Router.use('/finance', financeRoutes);
+  apiV1Router.use('/dispatch', dispatchRoutes);
 
   app.use(appConfig.apiPrefix, apiV1Router);
 

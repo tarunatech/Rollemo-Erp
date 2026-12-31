@@ -1,0 +1,5 @@
+ALTER TABLE "qc_finished_goods_eligibility" DROP CONSTRAINT "qc_fg_elig_qty_nonneg_chk";--> statement-breakpoint
+ALTER TABLE "qc_finished_goods_eligibility" ADD COLUMN "inventory_lot_id" uuid;--> statement-breakpoint
+ALTER TABLE "qc_finished_goods_eligibility" ADD CONSTRAINT "qc_fg_elig_org_lot_fk" FOREIGN KEY ("organization_id","inventory_lot_id") REFERENCES "public"."inventory_lots"("organization_id","id") ON DELETE restrict ON UPDATE cascade;--> statement-breakpoint
+CREATE INDEX "qc_fg_elig_org_lot_idx" ON "qc_finished_goods_eligibility" USING btree ("organization_id","inventory_lot_id");--> statement-breakpoint
+ALTER TABLE "qc_finished_goods_eligibility" ADD CONSTRAINT "qc_fg_elig_qty_nonneg_chk" CHECK ("qc_finished_goods_eligibility"."eligible_qty" >= 0 AND "qc_finished_goods_eligibility"."dispatched_qty" >= 0 AND "qc_finished_goods_eligibility"."dispatched_qty" <= "qc_finished_goods_eligibility"."eligible_qty");

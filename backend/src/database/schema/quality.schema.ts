@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -18,6 +19,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { documents } from './documents.schema.js';
+import { inventoryLots } from './inventory.schema.js';
 import { parts } from './itemMaster.schema.js';
 import { machines } from './machines.schema.js';
 import { organizations } from './organization.schema.js';
@@ -1370,6 +1372,7 @@ export const qcFinishedGoodsEligibility = pgTable(
       onDelete: 'restrict',
       onUpdate: 'cascade',
     }),
+    inventoryLotId: uuid('inventory_lot_id'),
     eligibleQty: numeric('eligible_qty', { precision: 14, scale: 3 }).notNull(),
     dispatchedQty: numeric('dispatched_qty', { precision: 14, scale: 3 }).default('0').notNull(),
     status: qcFinishedGoodsStatusEnum('status').default('ELIGIBLE').notNull(),
@@ -1383,7 +1386,15 @@ export const qcFinishedGoodsEligibility = pgTable(
   (table) => [
     unique('qc_fg_elig_wo_insp_uq').on(table.workOrderId, table.finalInspectionId),
     unique('qc_fg_elig_org_id_uq').on(table.organizationId, table.id),
-    check('qc_fg_elig_qty_nonneg_chk', sql`${table.eligibleQty} >= 0 AND ${table.dispatchedQty} >= 0`),
+    foreignKey({
+      name: 'qc_fg_elig_org_lot_fk',
+      columns: [table.organizationId, table.inventoryLotId],
+      foreignColumns: [inventoryLots.organizationId, inventoryLots.id],
+    })
+      .onDelete('restrict')
+      .onUpdate('cascade'),
+    index('qc_fg_elig_org_lot_idx').on(table.organizationId, table.inventoryLotId),
+    check('qc_fg_elig_qty_nonneg_chk', sql`${table.eligibleQty} >= 0 AND ${table.dispatchedQty} >= 0 AND ${table.dispatchedQty} <= ${table.eligibleQty}`),
     check('qc_fg_elig_dispatch_le_elig_chk', sql`${table.dispatchedQty} <= ${table.eligibleQty}`),
     index('qc_fg_elig_org_wo_status_idx').on(table.organizationId, table.workOrderId, table.status),
   ],

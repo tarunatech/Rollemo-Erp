@@ -2,7 +2,7 @@
 
 **Organization:** Rollamo Die & Tool Pvt. Ltd. (`ROLLAMO ENGINEERING`)  
 **Repository:** `E:/Codes/Rollamo-ERP` (`backend/` + `frontend/` TypeScript workspaces)  
-**Database:** PostgreSQL with Drizzle ORM & Drizzle Kit (`111` tables across migrations `0000`–`0024`)  
+**Database:** PostgreSQL with Drizzle ORM & Drizzle Kit (`167` tables across migrations `0000`–`0041`, `526` API endpoints across `37` route files)  
 **Operating Model:** Single organization, single operating plant location (`Asia/Kolkata` default operational timezone)
 
 ---
@@ -30,6 +30,13 @@
    - [7.2 People, Shifts, Calendars & Skill Matrix (`/people`)](#72-people-shifts-calendars--skill-matrix-people)
    - [7.3 Quality Management & Phase-by-Phase Production Quality Gates (`/quality`)](#73-quality-management--phase-by-phase-production-quality-gates-quality)
    - [7.4 Vendor Management (`/vendors`)](#74-vendor-management-vendors)
+   - [7.5 Material Requirements Planning — MRP (`/mrp`)](#75-material-requirements-planning--mrp-mrp)
+   - [7.6 Material Requests (`/material-requests`)](#76-material-requests-material-requests)
+   - [7.7 Procurement & GRN (`/procurement`)](#77-procurement--grn-procurement)
+   - [7.8 Inventory & FIFO Traceability Control (`/inventory`)](#78-inventory--fifo-traceability-control-inventory)
+   - [7.9 Work Orders & Shop Floor (`/production`)](#79-work-orders--shop-floor-production)
+   - [7.10 Dispatch & Delivery Challan (`/dispatch`)](#710-dispatch--delivery-challan-dispatch)
+   - [7.11 Finance, GST, Sales & Purchase Invoicing (`/finance`)](#711-finance-gst-sales--purchase-invoicing-finance)
 8. [Executive Cockpit, BI Reports & Governance Modules](#8-executive-cockpit-bi-reports--governance-modules)
    - [8.1 Dashboard & Executive Cockpit (`/`)](#81-dashboard--executive-cockpit-)
    - [8.2 Reports & Business Intelligence (`/reports`)](#82-reports--business-intelligence-reports)
@@ -102,7 +109,7 @@ npm run build           # tsc -b && vite build
 npm run dev             # Vite dev server (default http://localhost:5173)
 ```
 
-> **Important Note on Testing:** Backend PostgreSQL runtime tests (`*PostgresRuntime.test.ts`) automatically spin up a temporary `initdb` + `pg_ctl` PostgreSQL instance in `os.tmpdir()` and run migrations `0000` through `0024`. They **never touch your dev or Supabase database**. Make sure PostgreSQL binaries (`initdb`, `pg_ctl`) are on `PATH`.
+> **Important Note on Testing:** Backend PostgreSQL runtime tests (`*PostgresRuntime.test.ts`) automatically spin up a temporary `initdb` + `pg_ctl` PostgreSQL instance in `os.tmpdir()` and run migrations `0000` through `0041`. They **never touch your dev or Supabase database**. Make sure PostgreSQL binaries (`initdb`, `pg_ctl`) are on `PATH`.
 
 ---
 
@@ -116,19 +123,32 @@ flowchart TD
     DFM -->|"Approve DFM -> item DFM_APPROVED"| COST["5. Costing & Estimation (/costing)"]
     DFM -.->|"Reopen DFM -> records Invalidation & Notification"| COST
     COST -->|"Approve Sheet -> locks snapshot for commercial quoting"| QT["10. Quotations (/quotations)"]
-    QT -->|"Issue (SHA-256 PDF Lock) -> Send -> Customer Accept"| SO["13. Sales Orders (/sales-orders)"]
+    QT -->|"Issue (SHA-256 PDF Lock) -> Send -> Customer Accept"| SO["17. Sales Orders (/sales-orders)"]
 
-    V["Vendors (/vendors)"] -->|"Verified supplier links"| IM["6. Item Master (/item-master/*)"]
+    V["16. Vendors (/vendors)"] -->|"Verified supplier links & POs"| IM["6. Item Master (/item-master/*)"]
     IM -->|"Composite FK Raw Material+Size -> Manufactured Parts"| BOM["7. Bills of Materials (/boms)"]
     IM -->|"Part + Active BOM Link"| RTG["8. Manufacturing Routing Plans (/routing)"]
     BOM -->|"bomRevisionId link"| RTG
 
+    SO -->|"Confirmed Demand"| MRP["10. MRP (/mrp)"]
+    BOM -->|"Multi-level Explosion"| MRP
+    MRP -->|"Shortages"| MR["14. Material Requests (/material-requests)"]
+    MR -->|"Purchase Requisition"| PROC["15. Procurement & GRN (/procurement)"]
+    V -->|"Vendor Master"| PROC
+    PROC -->|"GRN Post (RAW_MATERIAL lots)"| INV["13. Inventory & FIFO (/inventory)"]
+    MR -->|"FIFO Issue to Production"| INV
+
     M["12. Machines & Maintenance (/machines)"] -->|"Active non-held machines"| RTG
     P["21. People, Shifts & Skills (/people)"] -->|"Skill & Proficiency requirements"| RTG
-    M -->|"Breakdown / PM blockingHoldActive locks allocation"| Q["18. Quality Control & Work Orders (/quality)"]
-    P -->|"Shift snapshot stamped on QC inspections & skill checks"| Q
-    RTG -->|"Instantiate Production Work Order (Frozen Snapshot)"| Q
-    Q -->|"QC Handover -> Measurement (calibrated equip) -> Disposition -> COC -> Dispatch Gate"| FG["Finished Goods Eligibility / COC"]
+    M -->|"Breakdown / PM blockingHoldActive locks allocation"| WO["11. Work Orders & Shop Floor (/production)"]
+    P -->|"Shift snapshot stamped on QC inspections & skill checks"| Q["18. Quality Control (/quality)"]
+    RTG -->|"Instantiate Work Order (Frozen Snapshot)"| WO
+    WO <-->|"Mandatory Per-Phase QC Gate & Handover"| Q
+    Q -->|"Final QC Pass + COC -> qc_finished_goods_eligibility"| INV
+    INV -->|"FINISHED_GOOD FIFO Lots + QC Eligibility"| DISP["20. Dispatch & Delivery Challan (/dispatch)"]
+    DISP -->|"Updates dispatched_quantity / fulfilled_quantity"| SO
+    DISP -->|"Dispatched Qty Cap"| FIN["22. Finance & GST Invoicing (/finance)"]
+    PROC -->|"GRN Qty Cap (Purchase Invoice)"| FIN
 
     DASH["1. Dashboard Cockpit (/)"] -->|"Aggregates live RBAC-scoped KPIs & Alerts across all active modules"| ALL["All Modules"]
     REP["25. Reports & BI (/reports)"] -->|"20+ Live SQL Register & Analytics Reports"| ALL
@@ -137,8 +157,8 @@ flowchart TD
 
 ### Currently Implemented vs Deferred Modules (v3.0 Architecture Scope)
 
-- **Implemented End-to-End:** Auth & Sessions, Module 1 Dashboard (`/`), Module 2 Customers (`/customers`), Module 3 Enquiries (`/enquiries`), Module 4 RFQs (`/rfqs`), Module 5 Costing (`/costing`), Module 6 Item Master & Excel Import (`/item-master/*`), Module 7 BOM (`/boms`), Module 8 Manufacturing Routing Plans (`/routing`), Module 9 Engineering & DFM (`/engineering`), Module 10 Quotations (`/quotations`), Module 12 Machine Master & Preventive/Corrective Maintenance (`/machines`), Module 13 Sales Orders (`/sales-orders`), Module 18 Quality Management + Phase-by-Phase Production Quality Gates (`/quality`), Module 21 Employees, Shifts, Calendars & Skill Matrix (`/people`), Module 25 Reports & BI (`/reports`), Module 26 System Settings, Roles & Audit Ledger (`/settings`), Vendors (`/vendors`), Documents & Notifications.
-- **Intentionally Pending / Future Modules:** Module 11 Full Shop-Floor Work Orders & EOD OEE Execution (currently Module 8 bridges directly into Module 18's QC-governed Production Work Order phases), Module 15–17 Purchase Orders / Inventory / Material Requests, MRP Engine, Subcontracting Execution, Dispatch Note Execution, Finance/GST Invoicing, and Customer Portal. Reporting & Dashboard show explicit informational "pending module" statuses where source tables do not yet exist.
+- **Implemented End-to-End:** Auth & Sessions, Module 1 Dashboard (`/`), Module 2 Customers (`/customers`), Module 3 Enquiries (`/enquiries`), Module 4 RFQs (`/rfqs`), Module 5 Costing (`/costing`), Module 6 Item Master & Excel Import (`/item-master/*`), Module 7 BOM (`/boms`), Module 8 Manufacturing Routing Plans (`/routing`, including 9 `DRAFT` plans seeded from Excel `PARTS_SETUP`), Module 9 Engineering & DFM (`/engineering`), Module 10 MRP (`/mrp`), Module 11 Work Orders & Shop Floor (`/production`), Module 12 Machine Master & Preventive/Corrective Maintenance (`/machines`), Module 13 Inventory & FIFO Traceability (`/inventory`), Module 14 Material Requests (`/material-requests`), Module 15 Procurement & GRN (`/procurement`), Module 16 Vendor Management (`/vendors`), Module 17 Sales Orders + Fulfillment Remediation (`/sales-orders`), Module 18 Quality Management + Phase-by-Phase Production Quality Gates (`/quality`), Module 20 Dispatch & Delivery Challan (`/dispatch`), Module 21 Employees, Shifts, Calendars & Skill Matrix (`/people`), Module 22 Finance, GST, Sales & Purchase Invoicing (`/finance`), Module 25 Reports & BI (`/reports`), Module 26 System Settings, Roles & Audit Ledger (`/settings`), Documents & Notifications.
+- **Intentionally Deferred / Remaining Modules:** **Module 19 — Subcontracting** and **Module 24 — Customer Portal**.
 
 ---
 
@@ -399,7 +419,59 @@ flowchart TD
 - **Purpose:** Approved supplier registry across vendor categories (`vendors`, `vendor_categories`, `vendor_contacts`, `vendor_addresses`, `vendor_bank_accounts`, `stored_documents`).
 - **Frontend Pages:** `VendorsListPage`, `VendorCreatePage`, `VendorDetailPage`, `VendorEditPage` (`/vendors/*`).
 - **API Base:** `/api/v1/vendors`
-- **Security & Cross-Module Reflection:** Bank account details are masked unless user has Finance/privileged bank read/manage permissions (`vendors.bank_details.*`). Feeds **Module 6 Raw Material Suppliers (`VERIFIED` link)** and **Module 18 Quality Vendor Scorecards (`/quality/vendor-scorecards`)**.
+- **Security & Cross-Module Reflection:** Bank account details are masked unless user has Finance/privileged bank read/manage permissions (`vendors.bank_details.*`). Feeds **Module 6 Raw Material Suppliers (`VERIFIED` link)**, **Module 15 Procurement & GRN (`/procurement`)**, **Module 22 Vendor Purchase Invoicing (`/finance/purchase-invoices`)**, and **Module 18 Quality Vendor Scorecards (`/quality/vendor-scorecards`)**.
+
+### 7.5 Material Requirements Planning — MRP (`/mrp`)
+
+- **Purpose:** Explodes confirmed Sales Order demand against active multi-level BOMs and live Inventory balances to compute gross-to-net material requirements and procurement/production shortages.
+- **Frontend Pages:** `MrpDashboardPage`, `MrpPlansListPage`, `MrpPlanCreatePage`, `MrpPlanDetailPage`, `MrpShortagesPage` (`/mrp/*`).
+- **API Base:** `/api/v1/mrp`
+- **Workflow:** Create Plan (`DRAFT`) -> **Run MRP** (captures supply snapshot, BOM explosion lines, gross/net requirements, and shortages) -> **Confirm** -> Create Material Requests directly from shortages.
+
+### 7.6 Material Requests (`/material-requests`)
+
+- **Purpose:** Internal material requisition workflow linking MRP shortages or Work Order demands to Inventory fulfilment (FIFO issue/reservation) or Procurement.
+- **Frontend Pages:** `MaterialRequestsListPage`, `MaterialRequestCreatePage`, `MaterialRequestDetailPage` (`/material-requests/*`).
+- **API Base:** `/api/v1/material-requests`
+- **Lifecycle:** `DRAFT` -> `SUBMITTED` -> `APPROVED` -> `PARTIALLY_FULFILLED` / `FULFILLED` (or `REJECTED` / `CANCELLED`), with append-only `material_request_history`.
+
+### 7.7 Procurement & GRN (`/procurement`)
+
+- **Purpose:** Purchase Order lifecycle (`PO-YYYY-NNNNNN`) and Goods Receipt Note (`GRN-YYYY-NNNNNN`) intake into Module 13 Inventory with incoming QC support.
+- **Frontend Pages:** `ProcurementOverviewPage`, `PurchaseOrderCreatePage`, `PurchaseOrderDetailPage`, `GrnsListPage`, `GrnDetailPage` (`/procurement/*`).
+- **API Base:** `/api/v1/procurement`
+- **Workflow:** Create PO (optionally from approved Material Request lines) -> Submit -> Approve -> Issue -> Record GRN -> Post GRN (creates `RAW_MATERIAL` / `BOUGHT_OUT` FIFO lots in `/inventory/lots`).
+
+### 7.8 Inventory & FIFO Traceability Control (`/inventory`)
+
+- **Purpose:** Single authoritative lot-level stock ledger (`inventory_lots`, `inventory_stock_ledger`) across `RAW_MATERIAL`, `BOUGHT_OUT`, `WIP_COMPONENT`, `FINISHED_GOOD`, and `TOOLING_SPARE` stages, using BigInt 4-decimal arithmetic and `HALF_UP` cost rounding.
+- **Frontend Pages:** `InventoryDashboardPage`, `InventoryItemsPage`, `InventoryItemDetailPage`, `InventoryLotsPage`, `InventoryLotDetailPage`, `InventoryReceiptsPage`, `InventoryReservationsPage`, `InventoryIssuesPage`, `InventoryReturnsAdjustmentsPage`, `InventoryLedgerPage`, `InventoryReportsPage` (`/inventory/*`).
+- **API Base:** `/api/v1/inventory`
+- **Key Safeguards:** Strict FIFO allocation (`receivedAt` / lot order), QC & expiry holds (`hasQcHold`, `hasExpiryHold`), optional `allowedStockStages` filter on `createIssue` (used by Module 20 to restrict dispatch to `FINISHED_GOOD`), and atomic issue/receipt reversals.
+
+### 7.9 Work Orders & Shop Floor (`/production`)
+
+- **Purpose:** Authoritative production execution owner (`production_work_orders`, `work_order_operations`, `work_order_production_entries`), consuming frozen Module 8 Routing snapshots and enforcing Module 18 per-phase QC gates.
+- **Frontend Pages:** `ProductionWorkOrdersPage`, `ProductionWorkOrderDetailPage` (`/production`, `/production/:workOrderId`).
+- **API Base:** `/api/v1/production`
+
+### 7.10 Dispatch & Delivery Challan (`/dispatch`)
+
+- **Purpose:** Customer dispatch execution (`DC-YYYY-NNNNNN`) from confirmed Sales Orders (`CONFIRMED` / `PARTIALLY_COMPLETED`), enforcing `FINISHED_GOOD` FIFO lot deduction, exact QC eligibility lot binding (`qc_finished_goods_eligibility.inventory_lot_id`), Sales Order fulfillment updates (`rollamo.so_fulfillment_ctx = 'FULFILLMENT_UPDATE'`), and printable Delivery Challan PDFs.
+- **Frontend Page:** `DispatchChallansPage` (`/dispatch`).
+- **API Base:** `/api/v1/dispatch`
+- **Button-by-Button Behavior:**
+  - **Save Draft Challan (`POST /api/v1/dispatch/challans`):** Validates SO remaining ordered quantity and `FINISHED_GOOD` lot stage; does **not** deduct inventory or mutate SO quantities.
+  - **Dispatch (`POST /api/v1/dispatch/challans/:id/dispatch`):** Inside one transaction, locks `qc_finished_goods_eligibility` (if linked, verifying `status = 'ELIGIBLE'` and lot match, transitioning to `'DISPATCHED'` when exhausted), issues `FINISHED_GOOD` FIFO stock via `inventoryMovementsService.createIssue(..., { allowedStockStages: ['FINISHED_GOOD'] })`, records `delivery_challan_lot_allocations`, and updates `sales_order_items.dispatched_quantity`.
+  - **Mark Delivered (`POST /api/v1/dispatch/challans/:id/deliver`):** Updates `delivery_challan_lines.delivered_qty` and `sales_order_items.fulfilled_quantity` (transitioning SO to `COMPLETED` when 100% delivered).
+  - **Cancel (`POST /api/v1/dispatch/challans/:id/cancel`):** Blocked if an active Sales Invoice is linked; otherwise reverses inventory issue, reverses SO `dispatched_quantity`, and restores QC eligibility (`DISPATCHED -> ELIGIBLE`, while preserving `HOLD` if QC held/revoked it post-dispatch).
+
+### 7.11 Finance, GST, Sales & Purchase Invoicing (`/finance`)
+
+- **Purpose:** Domestic GST Tax Invoices (`CGST+SGST` / `IGST`), Export Commercial Invoices (`LUT_ZERO_RATED` / `IGST_PAID` with 6-decimal FX), Vendor Purchase Invoices (capped by GRN accepted qty), Customer/Vendor Payments, Payment Allocations, Outstanding Receivables/Payables, and Printable Invoice PDFs.
+- **Frontend Pages:** `FinanceDashboardPage`, `SalesInvoicesPage`, `PurchaseInvoicesPage`, `FinancePaymentsPage` (`/finance/*`).
+- **API Base:** `/api/v1/finance`
+- **Integration:** `defaultDispatchEligibilityAdapter` caps Sales Invoice line quantities by dispatched Delivery Challan quantities whenever dispatched challans exist on the Sales Order.
 
 ---
 
@@ -467,7 +539,12 @@ flowchart TD
 | `QUALITY_CAPA` | `CAPA` | `CALENDAR_YEAR` | `CAPA-2026-000001` | Corrective & Preventive Actions |
 | `QUALITY_COC` | `COC` | `CALENDAR_YEAR` | `COC-2026-000001` | Certificate of Conformance |
 | `QUALITY_HELD_RESOLUTION` | `QHR` | `CALENDAR_YEAR` | `QHR-2026-000001` | QC Held Qty Resolutions |
-| *Future Reserved:* | `MR`, `PO`, `DC`, `INV`, `QC` | `CALENDAR_YEAR` | — | Reserved in `DEFAULT_DOCUMENT_SEQUENCES` |
+| `MATERIAL_REQUEST` | `MR` | `CALENDAR_YEAR` | `MR-2026-000001` | Material Requests |
+| `PURCHASE_ORDER` | `PO` | `CALENDAR_YEAR` | `PO-2026-000001` | Procurement Purchase Orders |
+| `GRN` | `GRN` | `CALENDAR_YEAR` | `GRN-2026-000001` | Goods Receipt Notes |
+| `DELIVERY_CHALLAN` | `DC` | `CALENDAR_YEAR` | `DC-2026-000001` | Dispatch & Delivery Challans |
+| `SALES_INVOICE` | `INV` | `CALENDAR_YEAR` | `INV-2026-000001` | Finance Sales Invoices |
+| `PURCHASE_INVOICE` | `PINV` | `CALENDAR_YEAR` | `PINV-2026-000001` | Finance Purchase Invoices |
 
 *(If any tenant DB ever lacks a sequence row, admins can configure/seed it via Settings -> Document Numbering or `PUT /api/v1/admin/document-sequences`.)*
 
@@ -491,7 +568,8 @@ flowchart TD
 1. **Always Send `X-CSRF-Token` + Origin on Mutations:** When testing endpoints manually via `curl`/Postman outside the React Axios client, login returns `rollamo_csrf` cookie + `X-CSRF-Token` response header; mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) MUST include both the cookies and matching `X-CSRF-Token` header + allowed `Origin`.
 2. **Forward `tx` Inside Multi-Step Service Operations:** Never run queries via global `db` inside a `withTransaction(async (tx) => ...)` block — pass `tx` cleanly into repositories (`auditLogService.record(..., tx)`, `documentSequenceService.allocateNextNumber(..., tx)`) so deadlocks don't happen and failures roll back atomically.
 3. **Never Bypass PostgreSQL Triggers/Constraints in App Code:**
-   - **Quotations (`0010`), Shift Revisions (`0018`), Routing Revisions/Operations/Snapshots (`0024`), and Quality Phase Sequence Gates (`0022`/`0023`)** are hardened with PostgreSQL triggers. Create a new Revision / Amendment / Reinspection rather than attempting SQL `UPDATE`/`DELETE` on locked historical records.
+   - **Quotations (`0010`), Shift Revisions (`0018`), Routing Revisions/Operations/Snapshots (`0024`), Quality Phase Sequence Gates (`0022`/`0023`), Sales Order Fulfillment (`0040`), and Delivery Challan History (`0040`)** are hardened with PostgreSQL triggers. Create a new Revision / Amendment / Reinspection rather than attempting SQL `UPDATE`/`DELETE` on locked historical records.
+   - Sales Order fulfillment updates must run via `salesOrderService.applyFulfillmentProgressTx` (which sets `rollamo.so_fulfillment_ctx = 'FULFILLMENT_UPDATE'` inside the transaction); commercial columns remain strictly immutable.
 4. **BOM Deferred Constraint (`0014`):** Updating `bom_headers.activeRevisionId` and setting `bom_revisions.status = 'ACTIVE'` must happen inside the same database transaction because `fn_check_bom_active_revision_consistency` evaluates at `COMMIT`.
 5. **Maintain Canonical Lock Order:** Multi-item locking (e.g., Quotations locking Costing/DFM items) always sorts UUIDs ascending before acquiring row locks to prevent deadlocks under concurrent HTTP requests.
 6. **Never Use `Asia/Kolkata` as a Silent Fallback for Multi-Timezone Entities:** Follow the Maintenance timezone rule (`getOrganizationTimezone`): throw an explicit domain error if an organization timezone is missing or invalid rather than silently assuming IST or UTC.

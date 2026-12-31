@@ -98,6 +98,24 @@ import {
   LazyInventoryReturnsAdjustmentsPage,
   LazyInventoryLedgerPage,
   LazyInventoryReportsPage,
+  LazyMrpDashboardPage,
+  LazyMrpPlansListPage,
+  LazyMrpPlanCreatePage,
+  LazyMrpPlanDetailPage,
+  LazyMrpShortagesPage,
+  LazyMaterialRequestsListPage,
+  LazyMaterialRequestCreatePage,
+  LazyMaterialRequestDetailPage,
+  LazyProcurementOverviewPage,
+  LazyPurchaseOrderCreatePage,
+  LazyPurchaseOrderDetailPage,
+  LazyGrnsListPage,
+  LazyGrnDetailPage,
+  LazyFinanceDashboardPage,
+  LazySalesInvoicesPage,
+  LazyPurchaseInvoicesPage,
+  LazyFinancePaymentsPage,
+  LazyDispatchChallansPage,
 } from "./lazyPages";
 import { ProtectedRoute, PublicOnlyRoute } from "./ProtectedRoute";
 import { ROUTES } from "./routes";
@@ -1081,6 +1099,144 @@ export const router = createBrowserRouter([
               {
                 path: ROUTES.INVENTORY_REPORTS,
                 element: <LazyInventoryReportsPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={["mrp.plans.read", "mrp.shortages.read"]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.MRP,
+                element: <LazyMrpDashboardPage />,
+              },
+              {
+                path: ROUTES.MRP_SHORTAGES,
+                element: <LazyMrpShortagesPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="mrp.plans.read" />,
+            children: [
+              {
+                path: ROUTES.MRP_PLANS,
+                element: <LazyMrpPlansListPage />,
+              },
+              {
+                path: ROUTES.MRP_PLAN_DETAIL,
+                element: <LazyMrpPlanDetailPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="mrp.plans.run" />,
+            children: [
+              {
+                path: ROUTES.MRP_PLAN_CREATE,
+                element: <LazyMrpPlanCreatePage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="material_requests.records.read" />,
+            children: [
+              {
+                path: ROUTES.MATERIAL_REQUESTS,
+                element: <LazyMaterialRequestsListPage />,
+              },
+              {
+                path: ROUTES.MATERIAL_REQUEST_DETAIL,
+                element: <LazyMaterialRequestDetailPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="material_requests.records.create" />,
+            children: [
+              {
+                path: ROUTES.MATERIAL_REQUEST_CREATE,
+                element: <LazyMaterialRequestCreatePage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="purchase.orders.read" />,
+            children: [
+              {
+                path: ROUTES.PROCUREMENT,
+                element: <LazyProcurementOverviewPage />,
+              },
+              {
+                path: ROUTES.PROCUREMENT_PO_DETAIL,
+                element: <LazyPurchaseOrderDetailPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="purchase.orders.create" />,
+            children: [
+              {
+                path: ROUTES.PROCUREMENT_PO_CREATE,
+                element: <LazyPurchaseOrderCreatePage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermission="purchase.grn.read" />,
+            children: [
+              {
+                path: ROUTES.PROCUREMENT_GRNS,
+                element: <LazyGrnsListPage />,
+              },
+              {
+                path: ROUTES.PROCUREMENT_GRN_DETAIL,
+                element: <LazyGrnDetailPage />,
+              },
+            ],
+          },
+          {
+            element: (
+              <ProtectedRoute
+                requiredPermissions={[
+                  "finance.invoices.read",
+                  "finance.sales_invoices.read",
+                  "finance.purchase_invoices.read",
+                  "finance.receivables.read",
+                  "finance.payables.read",
+                ]}
+                requireAll={false}
+              />
+            ),
+            children: [
+              {
+                path: ROUTES.FINANCE,
+                element: <LazyFinanceDashboardPage />,
+              },
+              {
+                path: ROUTES.FINANCE_SALES_INVOICES,
+                element: <LazySalesInvoicesPage />,
+              },
+              {
+                path: ROUTES.FINANCE_PURCHASE_INVOICES,
+                element: <LazyPurchaseInvoicesPage />,
+              },
+              {
+                path: ROUTES.FINANCE_PAYMENTS,
+                element: <LazyFinancePaymentsPage />,
+              },
+            ],
+          },
+          {
+            element: <ProtectedRoute requiredPermissions={["dispatch.notes.read"]} />,
+            children: [
+              {
+                path: ROUTES.DISPATCH,
+                element: <LazyDispatchChallansPage />,
               },
             ],
           },

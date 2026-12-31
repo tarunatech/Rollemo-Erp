@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { schema, withTransaction } from '../../database/index.js';
+import { schema, withTransaction, type DatabaseTransaction } from '../../database/index.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { auditLogService } from '../audit/auditLog.service.js';
 import {
@@ -530,16 +530,24 @@ export function createInventoryMovementsService() {
         issueType: IssueType;
         reservationId?: string | null;
         workOrderId?: string | null;
+        lotId?: string | null;
         requestedUom?: string;
         requestedQty: string;
         allowPartialFulfillment?: boolean;
+        allowedStockStages?: ReadonlyArray<
+          'RAW_MATERIAL' | 'BOUGHT_OUT' | 'WIP_COMPONENT' | 'FINISHED_GOOD' | 'TOOLING_SPARE'
+        >;
         reason: string;
         issuedAt?: string;
         idempotencyKey?: string | null;
       },
+      existingTx?: DatabaseTransaction,
     ) {
+      const runTx = existingTx
+        ? <T>(fn: (tx: DatabaseTransaction) => Promise<T>) => fn(existingTx)
+        : withTransaction;
       try {
-        return await withTransaction(async (tx) => {
+        return await runTx(async (tx) => {
           const org = await inventoryRepository.resolveOrganizationScope(actor.organizationId, tx);
           const canVal = hasValuationAccess(actor);
 
@@ -667,6 +675,12 @@ export function createInventoryMovementsService() {
                 parseQty4(p.alloc.releasedQty);
               if (openAlloc4 <= 0n) continue;
               if (p.lot.hasQcHold || p.lot.hasExpiryHold) continue;
+              if (
+                input.allowedStockStages &&
+                !input.allowedStockStages.includes(p.lot.stockStage)
+              ) {
+                continue;
+              }
               eligibleReserved4 += openAlloc4;
               eligiblePairs.push(p);
             }
@@ -705,13 +719,29 @@ export function createInventoryMovementsService() {
               org.id,
               cfg.id,
             );
+            const candidateLots = input.lotId
+              ? lockedRawLots.filter((rl) => rl.id === input.lotId)
+              : lockedRawLots;
+            if (input.lotId && candidateLots.length === 0) {
+              throw ApiError.conflict(`Specified inventory lot ${input.lotId} is not available for ${cfg.itemKey}`);
+            }
+            if (input.lotId && input.allowedStockStages) {
+              const targetLot = candidateLots[0]!;
+              if (!input.allowedStockStages.includes(targetLot.stockStage)) {
+                throw ApiError.conflict(
+                  `Inventory lot ${targetLot.lotNumber} has stock stage ${targetLot.stockStage} and is not eligible (required: ${input.allowedStockStages.join(', ')})`,
+                );
+              }
+            }
             const eligibleLots: Array<typeof inventoryLots.$inferSelect> = [];
-            for (const rl of lockedRawLots) {
+            for (const rl of candidateLots) {
               const checked = await syncLotExpiryHoldIfPastDueTx(tx, rl, todayIso, actor.userId);
               if (
                 parseQty4(checked.availableQty) > 0n &&
                 !checked.hasQcHold &&
                 !checked.hasExpiryHold &&
+                (!input.allowedStockStages ||
+                  input.allowedStockStages.includes(checked.stockStage)) &&
                 (checked.qualityStatus === 'ACCEPTED' || checked.qualityStatus === 'PARTIALLY_ACCEPTED')
               ) {
                 eligibleLots.push(checked);
@@ -953,9 +983,13 @@ export function createInventoryMovementsService() {
         allocations?: Array<{ issueAllocationId: string; reverseQty: string }>;
         reverseQty?: string;
       },
+      existingTx?: DatabaseTransaction,
     ) {
+      const runTx = existingTx
+        ? <T>(fn: (tx: DatabaseTransaction) => Promise<T>) => fn(existingTx)
+        : withTransaction;
       try {
-        return await withTransaction(async (tx) => {
+        return await runTx(async (tx) => {
           const org = await inventoryRepository.resolveOrganizationScope(actor.organizationId, tx);
 
           if (input.idempotencyKey) {

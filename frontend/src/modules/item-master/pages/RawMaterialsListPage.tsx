@@ -129,9 +129,13 @@ export function RawMaterialsListPage() {
         key: 'activeSizeCount',
         header: 'Active Sizes',
         render: (row) => (
-          <span className="inline-flex items-center rounded-md bg-[#F7F6F2] px-2 py-0.5 text-xs font-medium text-[#1E1F22]">
+          <Link
+            to={`${ROUTES.itemMasterRawMaterialDetail(row.id)}?tab=sizes`}
+            title={`View sizes for ${row.materialGrade}`}
+            className="inline-flex items-center rounded-md border border-[#E5E2DA] bg-[#F7F6F2] px-2.5 py-0.5 text-xs font-semibold text-[#004B57] transition-colors hover:border-[#004B57] hover:bg-[#004B57] hover:text-white"
+          >
             {row.activeSizeCount}
-          </span>
+          </Link>
         ),
       },
       {

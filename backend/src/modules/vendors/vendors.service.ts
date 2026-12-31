@@ -223,12 +223,27 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
         throw ApiError.notFound('Vendor not found');
       }
 
-      const canViewBankDetails = viewer.permissions.includes('vendors.bank_details.view');
+      const canViewBankDetails =
+        viewer.permissions.includes('*') || viewer.permissions.includes('vendors.bank_details.view');
       const canViewDocuments =
+        viewer.permissions.includes('*') ||
         viewer.permissions.includes('vendors.document.view') ||
         viewer.permissions.includes('documents.files.read');
+      const canReadPo =
+        viewer.permissions.includes('*') || viewer.permissions.includes('purchase.orders.read');
+      const canReadGrn =
+        viewer.permissions.includes('*') || viewer.permissions.includes('purchase.grn.read');
 
-      const [category, contacts, addresses, bankAccounts, documents, auditResult] =
+      const orgId =
+        (canReadPo || canReadGrn) && repo.getProcurementSummary
+          ? await (repo.resolveOrganizationScope
+              ? repo.resolveOrganizationScope(
+                  (viewer as { organizationId?: string | null }).organizationId ?? null,
+                )
+              : Promise.resolve(null))
+          : null;
+
+      const [category, contacts, addresses, bankAccounts, documents, auditResult, procurementSummary] =
         await Promise.all([
           repo.findCategoryById(vendor.categoryId),
           repo.listContacts(vendorId),
@@ -243,6 +258,13 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
             module: 'vendors',
             search: vendorId,
           }),
+          (canReadPo || canReadGrn) && orgId && repo.getProcurementSummary
+            ? repo.getProcurementSummary(vendorId, {
+                organizationId: orgId,
+                canReadPo,
+                canReadGrn,
+              })
+            : Promise.resolve(null),
         ]);
 
       return {
@@ -253,6 +275,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
         bankAccounts: bankAccounts.map((b) => formatBankAccountForViewer(b, canViewBankDetails)),
         documents,
         activityHistory: auditResult.items.filter((a) => a.entityId === vendorId),
+        procurementSummary,
       };
     },
 
@@ -380,6 +403,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
       actor: ActorContext,
     ) {
       await runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const previous = await repo.findVendorById(vendorId, tx);
         if (!previous) {
           throw ApiError.notFound('Vendor not found');
@@ -430,6 +454,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
       actor: ActorContext,
     ) {
       const vendor = await runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const previous = await repo.findVendorById(vendorId, tx);
         if (!previous) {
           throw ApiError.notFound('Vendor not found');
@@ -483,6 +508,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
     // Contacts
     async addContact(vendorId: string, input: CreateVendorContactInput, actor: ActorContext) {
       return runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const vendor = await repo.findVendorById(vendorId, tx);
         if (!vendor) throw ApiError.notFound('Vendor not found');
 
@@ -530,6 +556,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
       actor: ActorContext,
     ) {
       return runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const previous = await repo.findContactById(contactId, vendorId, tx);
         if (!previous) throw ApiError.notFound('Vendor contact not found');
 
@@ -558,6 +585,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
 
     async deleteContact(vendorId: string, contactId: string, actor: ActorContext) {
       return runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const previous = await repo.findContactById(contactId, vendorId, tx);
         if (!previous) throw ApiError.notFound('Vendor contact not found');
 
@@ -582,6 +610,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
     // Addresses
     async addAddress(vendorId: string, input: CreateVendorAddressInput, actor: ActorContext) {
       return runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const vendor = await repo.findVendorById(vendorId, tx);
         if (!vendor) throw ApiError.notFound('Vendor not found');
 
@@ -630,6 +659,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
       actor: ActorContext,
     ) {
       return runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const previous = await repo.findAddressById(addressId, vendorId, tx);
         if (!previous) throw ApiError.notFound('Vendor address not found');
 
@@ -662,6 +692,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
 
     async deleteAddress(vendorId: string, addressId: string, actor: ActorContext) {
       return runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const previous = await repo.findAddressById(addressId, vendorId, tx);
         if (!previous) throw ApiError.notFound('Vendor address not found');
 
@@ -686,6 +717,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
     // Bank Accounts (never log raw account numbers)
     async addBankAccount(vendorId: string, input: CreateBankAccountInput, actor: ActorContext) {
       return runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const vendor = await repo.findVendorById(vendorId, tx);
         if (!vendor) throw ApiError.notFound('Vendor not found');
 
@@ -732,6 +764,7 @@ export function createVendorService(deps: VendorServiceDependencies = {}) {
 
     async deleteBankAccount(vendorId: string, bankAccountId: string, actor: ActorContext) {
       return runTx(async (tx) => {
+        await repo.acquireVendorLock?.(vendorId, tx);
         const previous = await repo.findBankAccountById(bankAccountId, vendorId, tx);
         if (!previous) throw ApiError.notFound('Vendor bank account not found');
 

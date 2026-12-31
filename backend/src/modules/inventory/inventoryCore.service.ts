@@ -163,9 +163,12 @@ export function createInventoryCoreService() {
           notes?: string | null;
         }>;
       },
+      options?: { tx?: DatabaseTransaction },
     ) {
+      const runInTx = <T>(fn: (tx: DatabaseTransaction) => Promise<T>) =>
+        options?.tx ? fn(options.tx) : withTransaction(fn);
       try {
-        return await withTransaction(async (tx) => {
+        return await runInTx(async (tx) => {
           const org = await inventoryRepository.resolveOrganizationScope(actor.organizationId, tx);
 
           if (input.idempotencyKey) {
@@ -501,9 +504,12 @@ export function createInventoryCoreService() {
         idempotencyKey?: string | null;
         lines: Array<{ receiptLineId: string; reverseQty: string }>;
       },
+      options?: { tx?: DatabaseTransaction },
     ) {
+      const runInTx = <T>(fn: (tx: DatabaseTransaction) => Promise<T>) =>
+        options?.tx ? fn(options.tx) : withTransaction(fn);
       try {
-        return await withTransaction(async (tx) => {
+        return await runInTx(async (tx) => {
           const org = await inventoryRepository.resolveOrganizationScope(actor.organizationId, tx);
 
           if (input.idempotencyKey) {
@@ -766,9 +772,12 @@ export function createInventoryCoreService() {
         reason?: string | null;
         idempotencyKey?: string | null;
       },
+      options?: { tx?: DatabaseTransaction },
     ) {
+      const runInTx = <T>(fn: (tx: DatabaseTransaction) => Promise<T>) =>
+        options?.tx ? fn(options.tx) : withTransaction(fn);
       try {
-        return await withTransaction(async (tx) => {
+        return await runInTx(async (tx) => {
           const org = await inventoryRepository.resolveOrganizationScope(actor.organizationId, tx);
 
           if (input.idempotencyKey) {

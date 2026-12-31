@@ -164,12 +164,14 @@ export interface SalesOrderCalculationResult {
  * transaction-local `SET LOCAL rollamo.so_fulfillment_ctx = 'FULFILLMENT_UPDATE'`.
  */
 export interface SalesOrderFulfillmentProgressContract {
+  organizationId: string;
   salesOrderId: string;
   dispatchReference: string;
-  dispatchedAt: Date;
+  eventAt: Date;
+  mode: 'DISPATCH' | 'DELIVERY' | 'DISPATCH_REVERSAL';
   itemUpdates: ReadonlyArray<{
     salesOrderItemId: string;
-    scheduleId?: string;
-    dispatchedDeltaQty: string;
+    scheduleId?: string | null;
+    quantityDelta: string;
   }>;
 }

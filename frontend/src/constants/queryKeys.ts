@@ -351,4 +351,55 @@ export const QUERY_KEYS = {
     workOrderMaterials: (workOrderId: string) =>
       ["inventory", "work-order-materials", workOrderId] as const,
   },
+  mrp: {
+    all: ["mrp"] as const,
+    dashboard: ["mrp", "dashboard"] as const,
+    lookups: ["mrp", "lookups"] as const,
+    plans: (params?: Record<string, unknown>) => ["mrp", "plans", params ?? {}] as const,
+    planDetail: (planId: string, runId?: string) =>
+      ["mrp", "plan-detail", planId, runId ?? "LATEST"] as const,
+    planRuns: (planId: string) => ["mrp", "plan-runs", planId] as const,
+    compare: (planId: string, fromRunId?: string, toRunId?: string) =>
+      ["mrp", "compare", planId, fromRunId ?? "PREV", toRunId ?? "LATEST"] as const,
+    shortages: (params?: Record<string, unknown>) => ["mrp", "shortages", params ?? {}] as const,
+  },
+  materialRequests: {
+    all: ["material-requests"] as const,
+    dashboard: ["material-requests", "dashboard"] as const,
+    lookups: ["material-requests", "lookups"] as const,
+    list: (params?: Record<string, unknown>) => ["material-requests", "list", params ?? {}] as const,
+    detail: (id: string) => ["material-requests", "detail", id] as const,
+  },
+  procurement: {
+    all: ["procurement"] as const,
+    dashboard: ["procurement", "dashboard"] as const,
+    lookups: ["procurement", "lookups"] as const,
+    poList: (params?: Record<string, unknown>) => ["procurement", "po-list", params ?? {}] as const,
+    poDetail: (id: string) => ["procurement", "po-detail", id] as const,
+    grnList: (params?: Record<string, unknown>) => ["procurement", "grn-list", params ?? {}] as const,
+    grnDetail: (id: string) => ["procurement", "grn-detail", id] as const,
+  },
+  finance: {
+    root: ["finance"] as const,
+    dashboard: () => ["finance", "dashboard"] as const,
+    lookups: () => ["finance", "lookups"] as const,
+    eligibleSalesOrderLines: (id: string) => ["finance", "eligible-so-lines", id] as const,
+    eligiblePurchaseOrderLines: (id: string) => ["finance", "eligible-po-lines", id] as const,
+    salesInvoices: (params?: Record<string, unknown>) => ["finance", "sales-invoices", params ?? {}] as const,
+    salesInvoiceDetail: (id: string) => ["finance", "sales-invoice-detail", id] as const,
+    purchaseInvoices: (params?: Record<string, unknown>) => ["finance", "purchase-invoices", params ?? {}] as const,
+    purchaseInvoiceDetail: (id: string) => ["finance", "purchase-invoice-detail", id] as const,
+    receivables: () => ["finance", "receivables"] as const,
+    payables: () => ["finance", "payables"] as const,
+    salesPayments: () => ["finance", "sales-payments"] as const,
+    vendorPayments: () => ["finance", "vendor-payments"] as const,
+  },
+  dispatch: {
+    root: ["dispatch"] as const,
+    lookups: () => ["dispatch", "lookups"] as const,
+    salesOrderContext: (salesOrderId: string) =>
+      ["dispatch", "sales-order", salesOrderId] as const,
+    challans: (params?: Record<string, unknown>) => ["dispatch", "challans", params ?? {}] as const,
+    challanDetail: (id: string) => ["dispatch", "challan-detail", id] as const,
+  },
 } as const;

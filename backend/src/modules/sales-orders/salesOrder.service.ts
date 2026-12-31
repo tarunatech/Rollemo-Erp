@@ -1,7 +1,14 @@
+import { and, eq, sql } from 'drizzle-orm';
 import type { Readable } from 'node:stream';
 import { Readable as NodeReadable } from 'node:stream';
 import { withTransaction, type DatabaseTransaction, type DbExecutor } from '../../database/index.js';
-import type { SalesOrderAmendmentProposedChanges } from '../../database/schema/salesOrders.schema.js';
+import {
+  salesOrderDeliverySchedules,
+  salesOrderHeaders,
+  salesOrderItems,
+  salesOrderStatusHistory,
+  type SalesOrderAmendmentProposedChanges,
+} from '../../database/schema/salesOrders.schema.js';
 import type { AuthenticatedUser, PaginationMeta } from '../../types/api.types.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { logger } from '../../utils/logger.js';
@@ -42,6 +49,7 @@ import {
   SALES_ORDER_LIFECYCLE_TRANSITIONS,
   TERMINAL_SALES_ORDER_STATUSES,
   type SalesOrderDocumentKind,
+  type SalesOrderFulfillmentProgressContract,
   type SalesOrderPreHoldStatus,
   type SalesOrderStatus,
 } from './salesOrder.types.js';
@@ -2090,7 +2098,12 @@ export class SalesOrderService {
       const items = await this.repo.lockItemsByOrderIdForUpdate(salesOrderId, tx);
       if (
         locked.status === 'PARTIALLY_COMPLETED' ||
-        items.some((i) => parseDecimalScaled(i.fulfilledQuantity, QTY_SCALE, 'fulfilledQuantity') > 0n)
+        items.some(
+          (i) =>
+            parseDecimalScaled(i.dispatchedQuantity ?? '0.000', QTY_SCALE, 'dispatchedQuantity') >
+              0n ||
+            parseDecimalScaled(i.fulfilledQuantity ?? '0.000', QTY_SCALE, 'fulfilledQuantity') > 0n,
+        )
       ) {
         throw ApiError.conflict(
           'Sales order with recorded fulfillment/dispatch quantities cannot be cancelled',
@@ -3010,6 +3023,265 @@ export class SalesOrderService {
     });
 
     return { deleted: true, documentId };
+  }
+
+  async applyFulfillmentProgressTx(
+    contract: SalesOrderFulfillmentProgressContract,
+    actorUserId: string,
+    tx: DatabaseTransaction,
+    meta?: { ipAddress?: string | null; userAgent?: string | null },
+  ): Promise<{
+    previousStatus: string;
+    nextStatus: string;
+    items: Array<{ id: string; dispatchedQuantity: string; fulfilledQuantity: string }>;
+  }> {
+    if (contract.itemUpdates.length === 0) {
+      throw ApiError.badRequest('At least one fulfillment item update is required');
+    }
+
+    await tx.execute(sql`SELECT set_config('rollamo.so_fulfillment_ctx', 'FULFILLMENT_UPDATE', true)`);
+
+    const [locked] = await tx
+      .select()
+      .from(salesOrderHeaders)
+      .where(
+        and(
+          eq(salesOrderHeaders.id, contract.salesOrderId),
+          eq(salesOrderHeaders.organizationId, contract.organizationId),
+        ),
+      )
+      .for('update');
+    if (!locked) {
+      throw ApiError.notFound('Sales order not found in organization');
+    }
+    if (!['CONFIRMED', 'PARTIALLY_COMPLETED'].includes(locked.status)) {
+      throw ApiError.conflict(
+        `Sales order ${locked.salesOrderNumber} in status ${locked.status} cannot record ${contract.mode.toLowerCase()} progress`,
+      );
+    }
+
+    const lockedItems = await tx
+      .select()
+      .from(salesOrderItems)
+      .where(eq(salesOrderItems.salesOrderId, locked.id))
+      .orderBy(salesOrderItems.lineNumber)
+      .for('update');
+    const itemMap = new Map(lockedItems.map((i) => [i.id, i]));
+
+    const lockedSchedules = await tx
+      .select()
+      .from(salesOrderDeliverySchedules)
+      .where(eq(salesOrderDeliverySchedules.salesOrderId, locked.id))
+      .for('update');
+    const scheduleMap = new Map(lockedSchedules.map((s) => [s.id, s]));
+
+    const now = contract.eventAt ?? new Date();
+    const updatedItemStates = new Map<
+      string,
+      { ordered3: bigint; dispatched3: bigint; fulfilled3: bigint }
+    >();
+    for (const item of lockedItems) {
+      updatedItemStates.set(item.id, {
+        ordered3: parseDecimalScaled(item.orderedQuantity, QTY_SCALE, 'orderedQuantity'),
+        dispatched3: parseDecimalScaled(item.dispatchedQuantity, QTY_SCALE, 'dispatchedQuantity'),
+        fulfilled3: parseDecimalScaled(item.fulfilledQuantity, QTY_SCALE, 'fulfilledQuantity'),
+      });
+    }
+
+    for (const upd of contract.itemUpdates) {
+      const item = itemMap.get(upd.salesOrderItemId);
+      if (!item) {
+        throw ApiError.badRequest(
+          `Sales order item ${upd.salesOrderItemId} does not belong to ${locked.salesOrderNumber}`,
+        );
+      }
+      const delta3 = parseDecimalScaled(upd.quantityDelta, QTY_SCALE, 'quantityDelta');
+      if (delta3 <= 0n) {
+        throw ApiError.badRequest('quantityDelta must be greater than zero');
+      }
+
+      const state = updatedItemStates.get(item.id)!;
+      if (contract.mode === 'DISPATCH') {
+        const nextDisp3 = state.dispatched3 + delta3;
+        if (nextDisp3 > state.ordered3) {
+          throw ApiError.conflict(
+            `Dispatched quantity (${formatScaled(nextDisp3, QTY_SCALE, 3)}) exceeds ordered quantity (${item.orderedQuantity}) on ${item.partName}`,
+          );
+        }
+        state.dispatched3 = nextDisp3;
+      } else if (contract.mode === 'DISPATCH_REVERSAL') {
+        const nextDisp3 = state.dispatched3 - delta3;
+        if (nextDisp3 < 0n) {
+          throw ApiError.conflict(
+            `Dispatch reversal (${upd.quantityDelta}) exceeds dispatched quantity (${formatScaled(state.dispatched3, QTY_SCALE, 3)}) on ${item.partName}`,
+          );
+        }
+        if (nextDisp3 < state.fulfilled3) {
+          throw ApiError.conflict(
+            `Cannot reverse dispatch below already delivered quantity (${formatScaled(state.fulfilled3, QTY_SCALE, 3)}) on ${item.partName}`,
+          );
+        }
+        state.dispatched3 = nextDisp3;
+      } else {
+        const nextFulfilled3 = state.fulfilled3 + delta3;
+        if (nextFulfilled3 > state.dispatched3) {
+          throw ApiError.conflict(
+            `Delivered quantity (${formatScaled(nextFulfilled3, QTY_SCALE, 3)}) exceeds dispatched quantity (${formatScaled(state.dispatched3, QTY_SCALE, 3)}) on ${item.partName}`,
+          );
+        }
+        state.fulfilled3 = nextFulfilled3;
+      }
+
+      if (upd.scheduleId) {
+        const sch = scheduleMap.get(upd.scheduleId);
+        if (!sch || sch.salesOrderItemId !== item.id) {
+          throw ApiError.badRequest(
+            `Delivery schedule ${upd.scheduleId} does not belong to sales order item ${item.id}`,
+          );
+        }
+        if (sch.status === 'CANCELLED') {
+          throw ApiError.conflict(`Delivery schedule #${sch.scheduleNumber} is CANCELLED`);
+        }
+        const schSched3 = parseDecimalScaled(sch.scheduledQuantity, QTY_SCALE, 'scheduledQuantity');
+        let schDisp3 = parseDecimalScaled(sch.dispatchedQuantity, QTY_SCALE, 'dispatchedQuantity');
+        let schDeliv3 = parseDecimalScaled(sch.deliveredQuantity, QTY_SCALE, 'deliveredQuantity');
+
+        if (contract.mode === 'DISPATCH') {
+          schDisp3 += delta3;
+          if (schDisp3 > schSched3) {
+            throw ApiError.conflict(
+              `Schedule #${sch.scheduleNumber} dispatched quantity exceeds scheduled quantity (${sch.scheduledQuantity})`,
+            );
+          }
+        } else if (contract.mode === 'DISPATCH_REVERSAL') {
+          schDisp3 -= delta3;
+          if (schDisp3 < schDeliv3 || schDisp3 < 0n) {
+            throw ApiError.conflict(
+              `Cannot reverse schedule #${sch.scheduleNumber} dispatch below delivered quantity`,
+            );
+          }
+        } else {
+          schDeliv3 += delta3;
+          if (schDeliv3 > schDisp3) {
+            throw ApiError.conflict(
+              `Schedule #${sch.scheduleNumber} delivered quantity exceeds dispatched quantity`,
+            );
+          }
+        }
+
+        const nextSchStatus =
+          schDisp3 === 0n
+            ? 'COMMITTED'
+            : schDisp3 >= schSched3
+              ? 'DISPATCHED'
+              : 'PARTIALLY_DISPATCHED';
+
+        await tx
+          .update(salesOrderDeliverySchedules)
+          .set({
+            dispatchedQuantity: formatScaled(schDisp3, QTY_SCALE, 3),
+            deliveredQuantity: formatScaled(schDeliv3, QTY_SCALE, 3),
+            status: nextSchStatus,
+            updatedBy: actorUserId,
+            updatedAt: now,
+          })
+          .where(eq(salesOrderDeliverySchedules.id, sch.id));
+
+        sch.dispatchedQuantity = formatScaled(schDisp3, QTY_SCALE, 3);
+        sch.deliveredQuantity = formatScaled(schDeliv3, QTY_SCALE, 3);
+      }
+    }
+
+    const resultItems: Array<{ id: string; dispatchedQuantity: string; fulfilledQuantity: string }> = [];
+    for (const item of lockedItems) {
+      const st = updatedItemStates.get(item.id)!;
+      const dispStr = formatScaled(st.dispatched3, QTY_SCALE, 3);
+      const fulStr = formatScaled(st.fulfilled3, QTY_SCALE, 3);
+      if (dispStr !== item.dispatchedQuantity || fulStr !== item.fulfilledQuantity) {
+        await tx
+          .update(salesOrderItems)
+          .set({
+            dispatchedQuantity: dispStr,
+            fulfilledQuantity: fulStr,
+            updatedAt: now,
+          })
+          .where(eq(salesOrderItems.id, item.id));
+      }
+      resultItems.push({ id: item.id, dispatchedQuantity: dispStr, fulfilledQuantity: fulStr });
+    }
+
+    const allDelivered = lockedItems.every((item) => {
+      const st = updatedItemStates.get(item.id)!;
+      return st.fulfilled3 >= st.ordered3;
+    });
+    const anyProgress = lockedItems.some((item) => {
+      const st = updatedItemStates.get(item.id)!;
+      return st.dispatched3 > 0n || st.fulfilled3 > 0n;
+    });
+
+    const nextStatus = allDelivered
+      ? 'COMPLETED'
+      : anyProgress
+        ? 'PARTIALLY_COMPLETED'
+        : 'CONFIRMED';
+
+    if (nextStatus !== locked.status) {
+      await tx
+        .update(salesOrderHeaders)
+        .set({
+          status: nextStatus,
+          completedAt: nextStatus === 'COMPLETED' ? now : null,
+          updatedBy: actorUserId,
+          updatedAt: now,
+        })
+        .where(eq(salesOrderHeaders.id, locked.id));
+
+      await tx.insert(salesOrderStatusHistory).values({
+        salesOrderId: locked.id,
+        fromStatus: locked.status,
+        toStatus: nextStatus,
+        actorUserId,
+        remarks: `${contract.dispatchReference} (${contract.mode})`,
+        metadataJson: { dispatchReference: contract.dispatchReference, mode: contract.mode },
+      });
+    }
+
+    await this.auditService.record(
+      {
+        actorUserId,
+        action: `SALES_ORDER_FULFILLMENT_${contract.mode}`,
+        module: 'sales_orders',
+        entityType: 'sales_order',
+        entityId: locked.id,
+        previousValues: { status: locked.status },
+        updatedValues: {
+          status: nextStatus,
+          dispatchReference: contract.dispatchReference,
+        },
+        ipAddress: meta?.ipAddress ?? null,
+        userAgent: meta?.userAgent ?? null,
+      },
+      tx,
+    );
+
+    return {
+      previousStatus: locked.status,
+      nextStatus,
+      items: resultItems,
+    };
+  }
+
+  async applyFulfillmentProgress(
+    contract: SalesOrderFulfillmentProgressContract,
+    actor: SalesOrderActorContext,
+  ) {
+    return this.runTx(async (tx) => {
+      const authUser = await this.authorizeActor(actor, 'dispatch.notes.update', tx);
+      return this.applyFulfillmentProgressTx(contract, authUser.id, tx, {
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+    });
   }
 }
 

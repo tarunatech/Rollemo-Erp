@@ -246,6 +246,55 @@
       "when": 1797935388435,
       "tag": "0034_phase13_remediation_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798261863217,
+      "tag": "0035_phase10_mrp_module",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798265163535,
+      "tag": "0036_phase14_material_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798275157064,
+      "tag": "0037_phase15_procurement_grn",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798536403882,
+      "tag": "0038_phase22_finance_invoicing",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798610592203,
+      "tag": "0039_phase22_finance_remediation",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798614712947,
+      "tag": "0040_phase17_20_fulfillment_and_dispatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798616854013,
+      "tag": "0041_phase20_remediation_fg_qc_lot",
+      "breakpoints": true
     }
   ]
 }

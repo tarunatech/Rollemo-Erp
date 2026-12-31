@@ -515,3 +515,97 @@ export const LazyInventoryReportsPage = lazy(() =>
     default: m.InventoryReportsPage,
   })),
 );
+
+export const LazyMrpDashboardPage = lazy(() =>
+  import('@/modules/mrp/pages/MrpDashboardPage').then((m) => ({
+    default: m.MrpDashboardPage,
+  })),
+);
+export const LazyMrpPlansListPage = lazy(() =>
+  import('@/modules/mrp/pages/MrpPlansListPage').then((m) => ({
+    default: m.MrpPlansListPage,
+  })),
+);
+export const LazyMrpPlanCreatePage = lazy(() =>
+  import('@/modules/mrp/pages/MrpPlanCreatePage').then((m) => ({
+    default: m.MrpPlanCreatePage,
+  })),
+);
+export const LazyMrpPlanDetailPage = lazy(() =>
+  import('@/modules/mrp/pages/MrpPlanDetailPage').then((m) => ({
+    default: m.MrpPlanDetailPage,
+  })),
+);
+export const LazyMrpShortagesPage = lazy(() =>
+  import('@/modules/mrp/pages/MrpShortagesPage').then((m) => ({
+    default: m.MrpShortagesPage,
+  })),
+);
+
+export const LazyMaterialRequestsListPage = lazy(() =>
+  import('@/modules/material-requests/pages/MaterialRequestsListPage').then((m) => ({
+    default: m.MaterialRequestsListPage,
+  })),
+);
+export const LazyMaterialRequestCreatePage = lazy(() =>
+  import('@/modules/material-requests/pages/MaterialRequestCreatePage').then((m) => ({
+    default: m.MaterialRequestCreatePage,
+  })),
+);
+export const LazyMaterialRequestDetailPage = lazy(() =>
+  import('@/modules/material-requests/pages/MaterialRequestDetailPage').then((m) => ({
+    default: m.MaterialRequestDetailPage,
+  })),
+);
+
+export const LazyProcurementOverviewPage = lazy(() =>
+  import('@/modules/procurement/pages/ProcurementOverviewPage').then((m) => ({
+    default: m.ProcurementOverviewPage,
+  })),
+);
+export const LazyPurchaseOrderCreatePage = lazy(() =>
+  import('@/modules/procurement/pages/PurchaseOrderCreatePage').then((m) => ({
+    default: m.PurchaseOrderCreatePage,
+  })),
+);
+export const LazyPurchaseOrderDetailPage = lazy(() =>
+  import('@/modules/procurement/pages/PurchaseOrderDetailPage').then((m) => ({
+    default: m.PurchaseOrderDetailPage,
+  })),
+);
+export const LazyGrnsListPage = lazy(() =>
+  import('@/modules/procurement/pages/GrnsListPage').then((m) => ({
+    default: m.GrnsListPage,
+  })),
+);
+export const LazyGrnDetailPage = lazy(() =>
+  import('@/modules/procurement/pages/GrnDetailPage').then((m) => ({
+    default: m.GrnDetailPage,
+  })),
+);
+
+export const LazyFinanceDashboardPage = lazy(() =>
+  import('@/modules/finance/pages/FinanceDashboardPage').then((m) => ({
+    default: m.FinanceDashboardPage,
+  })),
+);
+export const LazySalesInvoicesPage = lazy(() =>
+  import('@/modules/finance/pages/SalesInvoicesPage').then((m) => ({
+    default: m.SalesInvoicesPage,
+  })),
+);
+export const LazyPurchaseInvoicesPage = lazy(() =>
+  import('@/modules/finance/pages/PurchaseInvoicesPage').then((m) => ({
+    default: m.PurchaseInvoicesPage,
+  })),
+);
+export const LazyFinancePaymentsPage = lazy(() =>
+  import('@/modules/finance/pages/FinancePaymentsPage').then((m) => ({
+    default: m.FinancePaymentsPage,
+  })),
+);
+export const LazyDispatchChallansPage = lazy(() =>
+  import('@/modules/dispatch/pages/DispatchChallansPage').then((m) => ({
+    default: m.DispatchChallansPage,
+  })),
+);

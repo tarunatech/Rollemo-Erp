@@ -593,4 +593,89 @@ export const API_ENDPOINTS = {
     workOrderMaterials: (workOrderId: string) =>
       `/inventory/work-orders/${encodeURIComponent(workOrderId)}/material-requirements`,
   },
+  MRP: {
+    DASHBOARD: '/mrp/dashboard',
+    LOOKUPS: '/mrp/lookups',
+    PLANS: '/mrp/plans',
+    planDetail: (planId: string, runId?: string) =>
+      runId
+        ? `/mrp/plans/${encodeURIComponent(planId)}?runId=${encodeURIComponent(runId)}`
+        : `/mrp/plans/${encodeURIComponent(planId)}`,
+    planRuns: (planId: string) => `/mrp/plans/${encodeURIComponent(planId)}/runs`,
+    recalculatePlan: (planId: string) => `/mrp/plans/${encodeURIComponent(planId)}/recalculate`,
+    comparePlanRuns: (planId: string, params?: { fromRunId?: string; toRunId?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.fromRunId) qs.set('fromRunId', params.fromRunId);
+      if (params?.toRunId) qs.set('toRunId', params.toRunId);
+      const s = qs.toString();
+      return s
+        ? `/mrp/plans/${encodeURIComponent(planId)}/compare?${s}`
+        : `/mrp/plans/${encodeURIComponent(planId)}/compare`;
+    },
+    SHORTAGES: '/mrp/shortages',
+    acknowledgeShortage: (shortageId: string) =>
+      `/mrp/shortages/${encodeURIComponent(shortageId)}/acknowledge`,
+  },
+  MATERIAL_REQUESTS: {
+    DASHBOARD: '/material-requests/dashboard',
+    LOOKUPS: '/material-requests/lookups',
+    LIST: '/material-requests',
+    FROM_MRP: '/material-requests/from-mrp',
+    detail: (id: string) => `/material-requests/${encodeURIComponent(id)}`,
+    submit: (id: string) => `/material-requests/${encodeURIComponent(id)}/submit`,
+    review: (id: string) => `/material-requests/${encodeURIComponent(id)}/review`,
+    cancel: (id: string) => `/material-requests/${encodeURIComponent(id)}/cancel`,
+    fulfill: (id: string) => `/material-requests/${encodeURIComponent(id)}/fulfill`,
+  },
+  PROCUREMENT: {
+    DASHBOARD: '/procurement/dashboard',
+    LOOKUPS: '/procurement/lookups',
+    PO_LIST: '/procurement/purchase-orders',
+    poDetail: (id: string) => `/procurement/purchase-orders/${encodeURIComponent(id)}`,
+    poSubmit: (id: string) => `/procurement/purchase-orders/${encodeURIComponent(id)}/submit`,
+    poApprove: (id: string) => `/procurement/purchase-orders/${encodeURIComponent(id)}/approve`,
+    poReject: (id: string) => `/procurement/purchase-orders/${encodeURIComponent(id)}/reject`,
+    poCancel: (id: string) => `/procurement/purchase-orders/${encodeURIComponent(id)}/cancel`,
+    poClose: (id: string) => `/procurement/purchase-orders/${encodeURIComponent(id)}/close`,
+    GRN_LIST: '/procurement/grns',
+    grnDetail: (id: string) => `/procurement/grns/${encodeURIComponent(id)}`,
+    grnQcResult: (id: string) => `/procurement/grns/${encodeURIComponent(id)}/qc-result`,
+    grnReverse: (id: string) => `/procurement/grns/${encodeURIComponent(id)}/reverse`,
+  },
+  FINANCE: {
+    DASHBOARD: '/finance/dashboard',
+    LOOKUPS: '/finance/lookups',
+    eligibleSalesOrderLines: (id: string) =>
+      `/finance/sales-orders/${encodeURIComponent(id)}/eligible-lines`,
+    eligiblePurchaseOrderLines: (id: string) =>
+      `/finance/purchase-orders/${encodeURIComponent(id)}/eligible-lines`,
+    SALES_INVOICES: '/finance/sales-invoices',
+    salesInvoiceDetail: (id: string) => `/finance/sales-invoices/${encodeURIComponent(id)}`,
+    salesInvoiceSend: (id: string) => `/finance/sales-invoices/${encodeURIComponent(id)}/send`,
+    salesInvoiceCancel: (id: string) => `/finance/sales-invoices/${encodeURIComponent(id)}/cancel`,
+    salesInvoicePdf: (id: string) => `/finance/sales-invoices/${encodeURIComponent(id)}/pdf`,
+    PURCHASE_INVOICES: '/finance/purchase-invoices',
+    purchaseInvoiceDetail: (id: string) => `/finance/purchase-invoices/${encodeURIComponent(id)}`,
+    purchaseInvoiceSubmit: (id: string) => `/finance/purchase-invoices/${encodeURIComponent(id)}/submit`,
+    purchaseInvoiceApprove: (id: string) => `/finance/purchase-invoices/${encodeURIComponent(id)}/approve`,
+    purchaseInvoiceCancel: (id: string) => `/finance/purchase-invoices/${encodeURIComponent(id)}/cancel`,
+    purchaseInvoicePdf: (id: string) => `/finance/purchase-invoices/${encodeURIComponent(id)}/pdf`,
+    SALES_PAYMENTS: '/finance/sales-payments',
+    salesPaymentReverse: (id: string) => `/finance/sales-payments/${encodeURIComponent(id)}/reverse`,
+    VENDOR_PAYMENTS: '/finance/vendor-payments',
+    vendorPaymentReverse: (id: string) => `/finance/vendor-payments/${encodeURIComponent(id)}/reverse`,
+    RECEIVABLES: '/finance/receivables',
+    PAYABLES: '/finance/payables',
+  },
+  DISPATCH: {
+    LOOKUPS: '/dispatch/lookups',
+    salesOrderContext: (salesOrderId: string) =>
+      `/dispatch/sales-orders/${encodeURIComponent(salesOrderId)}`,
+    CHALLANS: '/dispatch/challans',
+    challanDetail: (id: string) => `/dispatch/challans/${encodeURIComponent(id)}`,
+    challanDispatch: (id: string) => `/dispatch/challans/${encodeURIComponent(id)}/dispatch`,
+    challanDeliver: (id: string) => `/dispatch/challans/${encodeURIComponent(id)}/deliver`,
+    challanCancel: (id: string) => `/dispatch/challans/${encodeURIComponent(id)}/cancel`,
+    challanPdf: (id: string) => `/dispatch/challans/${encodeURIComponent(id)}/pdf`,
+  },
 } as const;

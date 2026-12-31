@@ -77,9 +77,37 @@ const mockVendorDetail = {
   category: mockCategories[0],
   contacts: [],
   addresses: [],
-  bankAccounts: [],
+  bankAccounts: [
+    {
+      id: 'ba-1',
+      vendorId: 'vnd-1',
+      bankName: 'HDFC Bank',
+      branchName: 'Alkapuri',
+      accountHolderName: 'Apex Tool Steels Pvt Ltd',
+      accountNumber: '**********5678',
+      ifscCode: 'HDFC0000123',
+      isPrimary: true,
+      isActive: true,
+      isMasked: true,
+    },
+  ],
   documents: [],
   activityHistory: [],
+  procurementSummary: {
+    totalPurchaseOrders: 2,
+    activePurchaseOrders: 1,
+    totalGrns: 1,
+    recentPurchaseOrders: [
+      {
+        id: 'po-1',
+        poNumber: 'PO-2026-000001',
+        status: 'APPROVED',
+        orderDate: '2026-12-26',
+        grandTotalAmount: '5900.0000',
+        currencyCode: 'INR',
+      },
+    ],
+  },
 };
 
 vi.mock('@/modules/vendors/hooks/useVendors', () => ({
@@ -151,6 +179,8 @@ describe('Vendor Management Frontend', () => {
         'vendors.vendor.create',
         'vendors.vendor.update',
         'vendors.vendor.deactivate',
+        'purchase.orders.read',
+        'purchase.grn.read',
       ],
     });
   });
@@ -198,9 +228,57 @@ describe('Vendor Management Frontend', () => {
     expect(detailHtml).toContain('Apex Tool Steels (VND-00001)');
     expect(detailHtml).toContain('Activity History');
     expect(detailHtml).toContain('Deactivate');
+    expect(detailHtml).toContain('Procurement &amp; GRN Linkage');
+    expect(detailHtml).toContain('PO-2026-000001');
 
     const editHtml = await renderElement(<VendorEditPage />);
     expect(editHtml).toContain('Edit Apex Tool Steels');
     expect(editHtml).toContain('Vendor Code: VND-00001');
+  });
+
+  it('M16-06: gates Procurement & GRN linkage on purchase.orders.read and purchase.grn.read in VendorDetailPage', async () => {
+    const mountCheck = async (permissions: string[]) => {
+      const box = document.createElement('div');
+      document.body.appendChild(box);
+      const r = createRoot(box);
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      useAuthStore.getState().setAuthenticated({
+        id: 'u3',
+        email: 'scoped@rollamo.in',
+        status: 'ACTIVE',
+        employeeProfileId: null,
+        roles: [],
+        permissions,
+      });
+      await act(async () => {
+        r.render(
+          <QueryClientProvider client={qc}>
+            <MemoryRouter>
+              <VendorDetailPage />
+            </MemoryRouter>
+          </QueryClientProvider>,
+        );
+      });
+      const text = box.textContent ?? '';
+      const poLink = box.querySelector('a[href="/procurement/purchase-orders/po-1"]');
+      await act(async () => {
+        r.unmount();
+      });
+      box.remove();
+      return { text, hasPoLink: Boolean(poLink) };
+    };
+
+    const vendorOnly = await mountCheck(['vendors.vendor.view']);
+    expect(vendorOnly.text).toContain('Apex Tool Steels');
+    expect(vendorOnly.text).not.toContain('Procurement & GRN Linkage');
+    expect(vendorOnly.text).not.toContain('PO-2026-000001');
+    expect(vendorOnly.text).not.toContain('GRNs Recorded');
+    expect(vendorOnly.hasPoLink).toBe(false);
+
+    const poOnly = await mountCheck(['vendors.vendor.view', 'purchase.orders.read']);
+    expect(poOnly.text).toContain('Procurement & GRN Linkage');
+    expect(poOnly.text).toContain('PO-2026-000001');
+    expect(poOnly.text).not.toContain('GRNs Recorded');
+    expect(poOnly.hasPoLink).toBe(true);
   });
 });

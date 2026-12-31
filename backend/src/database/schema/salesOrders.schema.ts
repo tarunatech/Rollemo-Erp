@@ -327,6 +327,9 @@ export const salesOrderItems = pgTable(
     // Frozen accepted quotation commercial pricing values
     sourceQuotationQty: numeric('source_quotation_qty', { precision: 14, scale: 3 }).notNull(),
     orderedQuantity: numeric('ordered_quantity', { precision: 14, scale: 3 }).notNull(),
+    dispatchedQuantity: numeric('dispatched_quantity', { precision: 14, scale: 3 })
+      .default('0.000')
+      .notNull(),
     fulfilledQuantity: numeric('fulfilled_quantity', { precision: 14, scale: 3 })
       .default('0.000')
       .notNull(),
@@ -390,7 +393,7 @@ export const salesOrderItems = pgTable(
     check('sales_order_items_line_num_chk', sql`${table.lineNumber} >= 1`),
     check(
       'sales_order_items_qty_chk',
-      sql`${table.sourceQuotationQty} > 0 AND ${table.orderedQuantity} > 0 AND ${table.orderedQuantity} <= ${table.sourceQuotationQty} AND ${table.fulfilledQuantity} >= 0 AND ${table.fulfilledQuantity} <= ${table.orderedQuantity}`,
+      sql`${table.sourceQuotationQty} > 0 AND ${table.orderedQuantity} > 0 AND ${table.orderedQuantity} <= ${table.sourceQuotationQty} AND ${table.dispatchedQuantity} >= 0 AND ${table.dispatchedQuantity} <= ${table.orderedQuantity} AND ${table.fulfilledQuantity} >= 0 AND ${table.fulfilledQuantity} <= ${table.dispatchedQuantity} AND ${table.fulfilledQuantity} <= ${table.orderedQuantity}`,
     ),
     check('sales_order_items_unit_price_chk', sql`${table.unitSellingPrice} >= 0`),
     check(
@@ -493,6 +496,9 @@ export const salesOrderDeliverySchedules = pgTable(
     scheduleNumber: integer('schedule_number').notNull(),
     scheduledQuantity: numeric('scheduled_quantity', { precision: 14, scale: 3 }).notNull(),
     dispatchedQuantity: numeric('dispatched_quantity', { precision: 14, scale: 3 })
+      .default('0.000')
+      .notNull(),
+    deliveredQuantity: numeric('delivered_quantity', { precision: 14, scale: 3 })
       .default('0.000')
       .notNull(),
     requestedDeliveryDate: date('requested_delivery_date').notNull(),

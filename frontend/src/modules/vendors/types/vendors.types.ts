@@ -19,7 +19,7 @@ export type VendorDocumentCategory =
   | 'BANK_DETAILS'
   | 'OTHER';
 
-export interface VendorCategory {
+export interface VendorCategory {lb
   id: string;
   code: string;
   name: string;
@@ -133,9 +133,22 @@ export interface VendorDetail {
   createdAt: string;
   updatedAt: string;
   category: VendorCategory | null;
-  contacts: VendorContact[];
+  contacts: VendorContact[];  
   addresses: VendorAddress[];
   bankAccounts: VendorBankAccount[];
   documents: VendorDocument[];
   activityHistory: AuditLogItem[];
+  procurementSummary?: {
+    totalPurchaseOrders: number | null;
+    activePurchaseOrders: number | null;
+    totalGrns: number | null;
+    recentPurchaseOrders: Array<{
+      id: string;
+      poNumber: string;
+      status: string;
+      orderDate: string;
+      grandTotalAmount: string;
+      currencyCode: string;
+    }>;
+  } | null;
 }

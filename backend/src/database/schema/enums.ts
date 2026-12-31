@@ -687,3 +687,161 @@ export const invStockBucketEnum = pgEnum("inv_stock_bucket", [
   "RECEIPT_REVERSED",
   "RETURN_REVERSED",
 ]);
+
+// Module 10 — Material Requirements Planning (MRP) Enums (4)
+export const mrpPlanStatusEnum = pgEnum("mrp_plan_status", [
+  "COMPLETED",
+  "COMPLETED_WITH_WARNINGS",
+  "SUPERSEDED",
+  "FAILED",
+]);
+
+export const mrpDemandSourceTypeEnum = pgEnum("mrp_demand_source_type", [
+  "SALES_ORDER",
+  "WORK_ORDER",
+]);
+
+export const mrpSupplySourceTypeEnum = pgEnum("mrp_supply_source_type", [
+  "INVENTORY_AVAILABLE",
+  "INVENTORY_RESERVED",
+  "INVENTORY_QUARANTINED",
+  "INVENTORY_REJECTED",
+  "INVENTORY_EXPIRED",
+  "EXPECTED_RECEIPT_MANUAL",
+]);
+
+export const mrpShortageStatusEnum = pgEnum("mrp_shortage_status", [
+  "OPEN",
+  "MATERIAL_REQUEST_PENDING",
+  "ACKNOWLEDGED",
+  "RESOLVED",
+]);
+
+// Module 14 — Material Requests Enums (3)
+export const materialRequestSourceTypeEnum = pgEnum("material_request_source_type", [
+  "MANUAL",
+  "WORK_ORDER",
+  "MRP_SHORTAGE",
+]);
+
+export const materialRequestStatusEnum = pgEnum("material_request_status", [
+  "DRAFT",
+  "SUBMITTED",
+  "PARTIALLY_APPROVED",
+  "APPROVED",
+  "PARTIALLY_FULFILLED",
+  "FULFILLED",
+  "REJECTED",
+  "CANCELLED",
+]);
+
+export const materialRequestLineStatusEnum = pgEnum("material_request_line_status", [
+  "PENDING",
+  "PARTIALLY_APPROVED",
+  "APPROVED",
+  "REJECTED",
+  "PARTIALLY_FULFILLED",
+  "FULFILLED",
+  "CANCELLED",
+]);
+
+// Module 15 — Procurement & GRN Enums (5)
+export const purchaseOrderSourceTypeEnum = pgEnum("purchase_order_source_type", [
+  "MANUAL",
+  "MATERIAL_REQUEST",
+]);
+
+export const purchaseOrderStatusEnum = pgEnum("purchase_order_status", [
+  "DRAFT",
+  "SUBMITTED",
+  "APPROVED",
+  "REJECTED",
+  "PARTIALLY_RECEIVED",
+  "FULLY_RECEIVED",
+  "CLOSED",
+  "CANCELLED",
+]);
+
+export const purchaseOrderLineStatusEnum = pgEnum("purchase_order_line_status", [
+  "OPEN",
+  "PARTIALLY_RECEIVED",
+  "FULLY_RECEIVED",
+  "CANCELLED",
+]);
+
+export const grnStatusEnum = pgEnum("grn_status", [
+  "QC_PENDING",
+  "PARTIALLY_ACCEPTED",
+  "ACCEPTED",
+  "REJECTED",
+  "REVERSED",
+]);
+
+export const grnQcStatusEnum = pgEnum("grn_qc_status", [
+  "PENDING_QC",
+  "PARTIALLY_ACCEPTED",
+  "ACCEPTED",
+  "REJECTED",
+]);
+
+export const salesInvoiceTypeEnum = pgEnum("sales_invoice_type", [
+  "DOMESTIC_GST",
+  "EXPORT_COMMERCIAL",
+]);
+
+export const salesInvoiceStatusEnum = pgEnum("sales_invoice_status", [
+  "DRAFT",
+  "SENT",
+  "PARTIALLY_PAID",
+  "PAID",
+  "CANCELLED",
+]);
+
+export const exportTaxTreatmentEnum = pgEnum("export_tax_treatment", [
+  "LUT_ZERO_RATED",
+  "IGST_PAID",
+]);
+
+export const financeGstSupplyTypeEnum = pgEnum("finance_gst_supply_type", [
+  "INTRA_STATE",
+  "INTER_STATE",
+  "EXPORT",
+]);
+
+export const purchaseInvoiceStatusEnum = pgEnum("purchase_invoice_status", [
+  "DRAFT",
+  "SUBMITTED",
+  "APPROVED",
+  "PARTIALLY_PAID",
+  "PAID",
+  "CANCELLED",
+]);
+
+export const purchaseMatchStatusEnum = pgEnum("purchase_match_status", [
+  "MATCHED",
+  "MISMATCH_BLOCKED",
+  "VARIANCE_APPROVED",
+]);
+
+export const financePaymentMethodEnum = pgEnum("finance_payment_method", [
+  "RTGS",
+  "NEFT",
+  "IMPS",
+  "UPI",
+  "CHEQUE",
+  "WIRE_TRANSFER",
+  "OTHER",
+]);
+
+export const financePaymentStatusEnum = pgEnum("finance_payment_status", [
+  "ACTIVE",
+  "REVERSED",
+]);
+
+export const deliveryChallanStatusEnum = pgEnum("delivery_challan_status", [
+  "DRAFT",
+  "DISPATCHED",
+  "PARTIALLY_DELIVERED",
+  "DELIVERED",
+  "CANCELLED",
+]);

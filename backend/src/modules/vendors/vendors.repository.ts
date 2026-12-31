@@ -1,6 +1,9 @@
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { getDb, type DbExecutor } from '../../database/index.js';
 import {
+  goodsReceiptNotes,
+  organizations,
+  purchaseOrders,
   vendorAddresses,
   vendorBankAccounts,
   vendorCategories,
@@ -140,6 +143,26 @@ export interface VendorRecord {
   updatedAt: Date;
 }
 
+export interface VendorProcurementSummary {
+  totalPurchaseOrders: number | null;
+  activePurchaseOrders: number | null;
+  totalGrns: number | null;
+  recentPurchaseOrders: Array<{
+    id: string;
+    poNumber: string;
+    status: string;
+    orderDate: string;
+    grandTotalAmount: string;
+    currencyCode: string;
+  }>;
+}
+
+export interface VendorProcurementSummaryOptions {
+  organizationId: string;
+  canReadPo: boolean;
+  canReadGrn: boolean;
+}
+
 export interface VendorRepositoryContract {
   listCategories(tx?: DbExecutor): Promise<VendorCategoryRecord[]>;
   findCategoryById(id: string, tx?: DbExecutor): Promise<VendorCategoryRecord | null>;
@@ -223,6 +246,13 @@ export interface VendorRepositoryContract {
     tx: DbExecutor,
   ): Promise<VendorBankAccountRecord | null>;
   deleteBankAccount(bankAccountId: string, vendorId: string, tx: DbExecutor): Promise<boolean>;
+  acquireVendorLock?(vendorId: string, tx: DbExecutor): Promise<void>;
+  resolveOrganizationScope?(preferredOrgId?: string | null, tx?: DbExecutor): Promise<string | null>;
+  getProcurementSummary?(
+    vendorId: string,
+    options: VendorProcurementSummaryOptions,
+    tx?: DbExecutor,
+  ): Promise<VendorProcurementSummary>;
 }
 
 export function createVendorRepository(
@@ -635,6 +665,93 @@ export function createVendorRepository(
         )
         .returning({ id: vendorBankAccounts.id });
       return deleted.length > 0;
+    },
+
+    async acquireVendorLock(vendorId: string, tx: DbExecutor): Promise<void> {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`vendor:${vendorId}`}))`);
+    },
+
+    async resolveOrganizationScope(
+      preferredOrgId?: string | null,
+      tx?: DbExecutor,
+    ): Promise<string | null> {
+      const executor = tx ?? getDb();
+      if (preferredOrgId) {
+        const [org] = await executor
+          .select({ id: organizations.id })
+          .from(organizations)
+          .where(eq(organizations.id, preferredOrgId))
+          .limit(1);
+        if (org) return org.id;
+      }
+      const [first] = await executor
+        .select({ id: organizations.id })
+        .from(organizations)
+        .where(eq(organizations.isActive, true))
+        .limit(1);
+      return first?.id ?? null;
+    },
+
+    async getProcurementSummary(
+      vendorId: string,
+      options: VendorProcurementSummaryOptions,
+      tx?: DbExecutor,
+    ): Promise<VendorProcurementSummary> {
+      const executor = tx ?? getDb();
+      const [poStats, grnStats, recentPos] = await Promise.all([
+        options.canReadPo
+          ? executor
+              .select({
+                total: sql<string>`count(*)::text`,
+                active: sql<string>`count(*) FILTER (WHERE ${purchaseOrders.status} NOT IN ('CANCELLED', 'REJECTED', 'CLOSED'))::text`,
+              })
+              .from(purchaseOrders)
+              .where(
+                and(
+                  eq(purchaseOrders.vendorId, vendorId),
+                  eq(purchaseOrders.organizationId, options.organizationId),
+                ),
+              )
+          : Promise.resolve([]),
+        options.canReadGrn
+          ? executor
+              .select({ total: sql<string>`count(*)::text` })
+              .from(goodsReceiptNotes)
+              .where(
+                and(
+                  eq(goodsReceiptNotes.vendorId, vendorId),
+                  eq(goodsReceiptNotes.organizationId, options.organizationId),
+                ),
+              )
+          : Promise.resolve([]),
+        options.canReadPo
+          ? executor
+              .select({
+                id: purchaseOrders.id,
+                poNumber: purchaseOrders.poNumber,
+                status: purchaseOrders.status,
+                orderDate: purchaseOrders.orderDate,
+                grandTotalAmount: purchaseOrders.grandTotalAmount,
+                currencyCode: purchaseOrders.currencyCode,
+              })
+              .from(purchaseOrders)
+              .where(
+                and(
+                  eq(purchaseOrders.vendorId, vendorId),
+                  eq(purchaseOrders.organizationId, options.organizationId),
+                ),
+              )
+              .orderBy(desc(purchaseOrders.createdAt))
+              .limit(10)
+          : Promise.resolve([]),
+      ]);
+
+      return {
+        totalPurchaseOrders: options.canReadPo ? Number(poStats[0]?.total ?? 0) : null,
+        activePurchaseOrders: options.canReadPo ? Number(poStats[0]?.active ?? 0) : null,
+        totalGrns: options.canReadGrn ? Number(grnStats[0]?.total ?? 0) : null,
+        recentPurchaseOrders: recentPos,
+      };
     },
   };
 }

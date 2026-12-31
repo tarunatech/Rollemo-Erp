@@ -80,6 +80,8 @@ export function VendorDetailPage() {
     'documents.files.delete',
   ]);
   const canManageBank = hasAnyPermission(user, ['vendors.bank_details.manage']);
+  const canReadPo = hasAnyPermission(user, ['purchase.orders.read']);
+  const canReadGrn = hasAnyPermission(user, ['purchase.grn.read']);
 
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
   const { data: vendor, isLoading, isError, error, refetch } = useVendorDetailQuery(vendorId);
@@ -329,6 +331,61 @@ export function VendorDetailPage() {
               <dd className="text-[#1E1F22]">{vendor.remarks || '—'}</dd>
             </div>
           </dl>
+
+          {vendor.procurementSummary && (canReadPo || canReadGrn) && (
+            <div className="mt-6 border-t border-[#E5E2DA] pt-4">
+              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#5C5F66]">
+                Procurement &amp; GRN Linkage (Module 15)
+              </h4>
+              <div className="mb-3 grid grid-cols-3 gap-3 text-xs">
+                {canReadPo && vendor.procurementSummary.totalPurchaseOrders !== null && (
+                  <div className="rounded border border-[#E5E2DA] bg-[#FAF9F5] p-2.5">
+                    <div className="text-[#5C5F66]">Total POs</div>
+                    <div className="mt-0.5 text-base font-semibold text-[#1E1F22]">
+                      {vendor.procurementSummary.totalPurchaseOrders}
+                    </div>
+                  </div>
+                )}
+                {canReadPo && vendor.procurementSummary.activePurchaseOrders !== null && (
+                  <div className="rounded border border-[#E5E2DA] bg-[#FAF9F5] p-2.5">
+                    <div className="text-[#5C5F66]">Active POs</div>
+                    <div className="mt-0.5 text-base font-semibold text-blue-700">
+                      {vendor.procurementSummary.activePurchaseOrders}
+                    </div>
+                  </div>
+                )}
+                {canReadGrn && vendor.procurementSummary.totalGrns !== null && (
+                  <div className="rounded border border-[#E5E2DA] bg-[#FAF9F5] p-2.5">
+                    <div className="text-[#5C5F66]">GRNs Recorded</div>
+                    <div className="mt-0.5 text-base font-semibold text-[#1E1F22]">
+                      {vendor.procurementSummary.totalGrns}
+                    </div>
+                  </div>
+                )}
+              </div>
+              {canReadPo && vendor.procurementSummary.recentPurchaseOrders.length > 0 && (
+                <div className="space-y-1.5 text-xs">
+                  {vendor.procurementSummary.recentPurchaseOrders.map((po) => (
+                    <div
+                      key={po.id}
+                      className="flex flex-wrap items-center justify-between rounded border border-[#EEECE6] px-3 py-1.5"
+                    >
+                      <Link
+                        to={ROUTES.procurementPoDetail(po.id)}
+                        className="font-semibold text-[#1E1F22] hover:underline"
+                      >
+                        {po.poNumber}
+                      </Link>
+                      <span className="text-[#5C5F66]">
+                        {po.orderDate} · {po.currencyCode} {po.grandTotalAmount} ·{' '}
+                        {po.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </Card>
       )}
 
